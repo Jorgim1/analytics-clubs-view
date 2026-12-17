@@ -77,12 +77,12 @@ export default async function PerfilJogadorPage({
       {/* Indicadores (CA1) */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label="Gols" value={a.gols} />
-        <StatCard label="Assistencias" value={a.assistencias} />
+        <StatCard label="Assistências" value={a.assistencias} />
         <StatCard label="G+A / jogo" value={a.gaPorJogo.toFixed(2)} />
-        <StatCard label="Nota media" value={a.notaMedia ? a.notaMedia.toFixed(1) : "--"} />
+        <StatCard label="Nota média" value={a.notaMedia ? a.notaMedia.toFixed(1) : "--"} />
         <StatCard label="Craque" value={`${a.craque}x`} />
-        <StatCard label="Conversao de chutes" value={`${a.conversaoChutes}%`} />
-        <StatCard label="Precisao de passe" value={`${a.precisaoPasse}%`} />
+        <StatCard label="Conversão de chutes" value={`${a.conversaoChutes}%`} />
+        <StatCard label="Precisão de passe" value={`${a.precisaoPasse}%`} />
         <StatCard label="Aproveitamento" value={`${a.aproveitamento}%`} />
         {a.ehGoleiro ? (
           <>
@@ -120,7 +120,7 @@ export default async function PerfilJogadorPage({
 
         <Card>
           <CardHeader>
-            <CardTitle>Gols e assistencias por partida</CardTitle>
+            <CardTitle>Gols e assistências por partida</CardTitle>
           </CardHeader>
           <CardContent>
             <BarsChart
@@ -129,7 +129,7 @@ export default async function PerfilJogadorPage({
                 a: p.gols,
                 b: p.assistencias,
               }))}
-              ariaLabel="Gols e assistencias do jogador por partida"
+              ariaLabel="Gols e assistências do jogador por partida"
             />
             <p className="mt-2 flex gap-4 text-xs text-muted">
               <span className="flex items-center gap-1">
@@ -137,7 +137,7 @@ export default async function PerfilJogadorPage({
               </span>
               <span className="flex items-center gap-1">
                 <span className="inline-block h-2 w-2 bg-brand-2 opacity-50" />{" "}
-                Assistencias
+                Assistências
               </span>
             </p>
           </CardContent>
@@ -147,7 +147,7 @@ export default async function PerfilJogadorPage({
       {/* Distribuicao de posicoes (CA3) */}
       <Card>
         <CardHeader>
-          <CardTitle>Posicoes jogadas</CardTitle>
+          <CardTitle>Posições jogadas</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-2">
           {distribuicao.map((d) => (
@@ -168,14 +168,14 @@ export default async function PerfilJogadorPage({
       {/* Ultimas partidas (CA4) */}
       <Card>
         <CardHeader>
-          <CardTitle>Ultimas partidas</CardTitle>
+          <CardTitle>Últimas partidas</CardTitle>
         </CardHeader>
         <CardContent>
           <Table>
             <THead>
               <TR>
                 <TH>Data</TH>
-                <TH>Adversario</TH>
+                <TH>Adversário</TH>
                 <TH>Placar</TH>
                 <TH>Nota</TH>
                 <TH>Gols</TH>

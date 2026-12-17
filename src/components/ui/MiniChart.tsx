@@ -18,7 +18,7 @@ export function LineChart({
   max,
   altura = 120,
   className,
-  ariaLabel = "Grafico de linha",
+  ariaLabel = "Gráfico de linha",
 }: LineChartProps) {
   const largura = 480;
   const padX = 8;
@@ -76,7 +76,7 @@ export function BarsChart({
   itens,
   altura = 120,
   className,
-  ariaLabel = "Grafico de barras",
+  ariaLabel = "Gráfico de barras",
 }: BarsChartProps) {
   const largura = 480;
   const padY = 10;
@@ -159,7 +159,7 @@ export function MultiLineChart({
   max,
   altura = 140,
   className,
-  ariaLabel = "Grafico de linhas",
+  ariaLabel = "Gráfico de linhas",
 }: MultiLineChartProps) {
   const largura = 480;
   const padX = 8;

@@ -42,12 +42,12 @@ function Distribuicao({ itens }: { itens: DistribuicaoItem[] }) {
 function EficienciaTabela({ e }: { e: Eficiencia }) {
   const linhas = [
     {
-      m: "Conversao de chutes",
+      m: "Conversão de chutes",
       clube: `${e.conversaoChutesClube}%`,
       adv: `${e.conversaoChutesAdv}%`,
     },
     {
-      m: "Precisao de passe",
+      m: "Precisão de passe",
       clube: `${e.precisaoPasseClube}%`,
       adv: `${e.precisaoPasseAdv}%`,
     },
@@ -61,9 +61,9 @@ function EficienciaTabela({ e }: { e: Eficiencia }) {
     <Table>
       <THead>
         <TR>
-          <TH>Metrica</TH>
+          <TH>Métrica</TH>
           <TH>Clube</TH>
-          <TH>Media adversarios</TH>
+          <TH>Média adversários</TH>
         </TR>
       </THead>
       <TBody>
@@ -93,10 +93,10 @@ export async function SecaoAnalises({
   if (!a.temPartidas) {
     return (
       <section className="flex flex-col gap-6">
-        <h2 className="text-lg font-semibold text-brand-3">Analises</h2>
+        <h2 className="text-lg font-semibold text-brand-3">Análises</h2>
         <Card>
           <CardContent className="py-10 text-center text-sm text-muted">
-            Ainda nao ha partidas contabilizadas para gerar analises.
+            Ainda não há partidas contabilizadas para gerar análises.
           </CardContent>
         </Card>
       </section>
@@ -116,19 +116,19 @@ export async function SecaoAnalises({
 
   return (
     <section className="flex flex-col gap-6">
-      <h2 className="text-lg font-semibold text-brand-3">Analises</h2>
+      <h2 className="text-lg font-semibold text-brand-3">Análises</h2>
 
       {/* HU031 */}
       <Card>
         <CardHeader>
-          <CardTitle>Confronto por adversario</CardTitle>
+          <CardTitle>Confronto por adversário</CardTitle>
         </CardHeader>
         <CardContent>
           <TabelaOrdenavel
             ordenarPorInicial="jogos"
             legendaAviso="Menos de 3 jogos: amostra pequena."
             colunas={[
-              { chave: "nome", rotulo: "Adversario" },
+              { chave: "nome", rotulo: "Adversário" },
               { chave: "jogos", rotulo: "Jogos", numerica: true },
               { chave: "ved", rotulo: "V/E/D" },
               { chave: "gols", rotulo: "Gols" },
@@ -148,7 +148,7 @@ export async function SecaoAnalises({
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle>Distribuicao de gols por posicao</CardTitle>
+            <CardTitle>Distribuição de gols por posição</CardTitle>
           </CardHeader>
           <CardContent>
             <Distribuicao itens={a.distribuicaoGols} />
@@ -156,7 +156,7 @@ export async function SecaoAnalises({
         </Card>
         <Card>
           <CardHeader>
-            <CardTitle>Distribuicao de assistencias por posicao</CardTitle>
+            <CardTitle>Distribuição de assistências por posição</CardTitle>
           </CardHeader>
           <CardContent>
             <Distribuicao itens={a.distribuicaoAssist} />
@@ -168,7 +168,7 @@ export async function SecaoAnalises({
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle>Eficiencia - total</CardTitle>
+            <CardTitle>Eficiência - total</CardTitle>
           </CardHeader>
           <CardContent>
             <EficienciaTabela e={a.eficienciaTotal} />
@@ -177,7 +177,7 @@ export async function SecaoAnalises({
         <Card>
           <CardHeader>
             <CardTitle>
-              Eficiencia - ultimas {a.janelaEficienciaRecente} partidas
+              Eficiência - últimas {a.janelaEficienciaRecente} partidas
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -198,12 +198,12 @@ export async function SecaoAnalises({
               value={a.abandonos.total}
               hint={`${a.abandonos.pctSobreJogos}% dos ${a.jogos} jogos`}
             />
-            <StatCard label="Com vitoria" value={a.abandonos.comVitoria} />
+            <StatCard label="Com vitória" value={a.abandonos.comVitoria} />
             <StatCard label="Com empate" value={a.abandonos.comEmpate} />
             <StatCard label="Com derrota" value={a.abandonos.comDerrota} />
           </div>
           <p className="text-xs text-muted">
-            Partidas removidas nao entram. Abandono pendente nao conta ate ser
+            Partidas removidas não entram. Abandono pendente não conta até ser
             tratado.
           </p>
         </CardContent>

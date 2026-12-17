@@ -41,10 +41,10 @@ export async function SecaoEvolucao({
   if (!evo.temPartidas && !evo.temSnapshots) {
     return (
       <section className="flex flex-col gap-6">
-        <h2 className="text-lg font-semibold text-brand-3">Evolucao</h2>
+        <h2 className="text-lg font-semibold text-brand-3">Evolução</h2>
         <Card>
           <CardContent className="py-10 text-center text-sm text-muted">
-            Ainda nao ha dados suficientes para exibir a evolucao do clube.
+            Ainda não há dados suficientes para exibir a evolução do clube.
           </CardContent>
         </Card>
       </section>
@@ -68,18 +68,18 @@ export async function SecaoEvolucao({
 
   return (
     <section className="flex flex-col gap-6">
-      <h2 className="text-lg font-semibold text-brand-3">Evolucao</h2>
+      <h2 className="text-lg font-semibold text-brand-3">Evolução</h2>
 
       {evo.temPartidas ? (
         <>
           <Card>
             <CardHeader>
-              <CardTitle>Gols pro x contra por partida</CardTitle>
+              <CardTitle>Gols pró x contra por partida</CardTitle>
             </CardHeader>
             <CardContent>
               <GraficoGols dados={dados} cores={cores} />
               <p className="mt-1 text-xs text-muted">
-                Linha pontilhada: media movel de 5 jogos.
+                Linha pontilhada: média móvel de 5 jogos.
               </p>
             </CardContent>
           </Card>
@@ -96,7 +96,7 @@ export async function SecaoEvolucao({
 
             <Card>
               <CardHeader>
-                <CardTitle>Nota media do time por partida</CardTitle>
+                <CardTitle>Nota média do time por partida</CardTitle>
               </CardHeader>
               <CardContent>
                 <GraficoNota dados={dados} cores={cores} />
@@ -115,16 +115,16 @@ export async function SecaoEvolucao({
             <>
               <GraficoSkill dados={dadosSkill} cores={cores} />
               <p className="mt-1 text-xs text-muted">
-                Divisao atual:{" "}
+                Divisão atual:{" "}
                 <span className="text-brand-2">
                   {evo.snapshots[evo.snapshots.length - 1]?.divisao ?? "--"}
                 </span>{" "}
-                &middot; {evo.snapshots.length} snapshot(s) diarios
+                &middot; {evo.snapshots.length} snapshot(s) diários
               </p>
             </>
           ) : (
             <p className="py-6 text-center text-sm text-muted">
-              Ainda nao ha snapshots diarios coletados para este clube.
+              Ainda não há snapshots diários coletados para este clube.
             </p>
           )}
         </CardContent>

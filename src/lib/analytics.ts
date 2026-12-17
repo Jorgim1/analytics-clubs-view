@@ -156,18 +156,18 @@ const MIN_DUPLA = 5;
 
 const FAIXAS: { rotulo: string; de: number; ate: number }[] = [
   { rotulo: "Madrugada (0-5h)", de: 0, ate: 5 },
-  { rotulo: "Manha (6-11h)", de: 6, ate: 11 },
+  { rotulo: "Manhã (6-11h)", de: 6, ate: 11 },
   { rotulo: "Tarde (12-17h)", de: 12, ate: 17 },
   { rotulo: "Noite (18-23h)", de: 18, ate: 23 },
 ];
 const DIAS = [
   "Domingo",
   "Segunda",
-  "Terca",
+  "Terça",
   "Quarta",
   "Quinta",
   "Sexta",
-  "Sabado",
+  "Sábado",
 ];
 
 /** Hora e dia da semana no fuso de Brasilia a partir do epoch (s) UTC. */
@@ -319,7 +319,7 @@ export async function carregarAnalises(
       porAdv.get(chave) ??
       {
         clubId: p.adversarioClubId,
-        nome: p.adversarioNome ?? "Adversario",
+        nome: p.adversarioNome ?? "Adversário",
         jogos: 0,
         v: 0,
         e: 0,
@@ -522,7 +522,7 @@ export async function carregarAnalises(
       pctValor: pct(golsPorCat.get(c) ?? 0, totalGolsDistrib),
     })),
     {
-      categoria: "Nao atribuidos (IA/contra)",
+      categoria: "Não atribuídos (IA/contra)",
       valor: naoAtribuidos,
       pctValor: pct(naoAtribuidos, totalGolsDistrib),
     },

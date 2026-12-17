@@ -25,7 +25,7 @@ export default async function JogadoresPublicoPage({
       <div className="flex flex-col gap-1">
         <h2 className="text-lg font-semibold text-brand-3">Jogadores</h2>
         <p className="text-sm text-muted">
-          Estatisticas acumuladas por jogador nas partidas contabilizadas.
+          Estatísticas acumuladas por jogador nas partidas contabilizadas.
           Clique numa coluna para ordenar ou no nome para ver o perfil.
         </p>
       </div>
@@ -33,7 +33,7 @@ export default async function JogadoresPublicoPage({
       {jogadores.length === 0 ? (
         <Card>
           <CardContent className="py-10 text-center text-sm text-muted">
-            Ainda nao ha estatisticas de jogadores para este clube.
+            Ainda não há estatísticas de jogadores para este clube.
           </CardContent>
         </Card>
       ) : (

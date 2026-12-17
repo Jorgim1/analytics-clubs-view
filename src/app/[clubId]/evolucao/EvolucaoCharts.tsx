@@ -84,7 +84,7 @@ export function GraficoGols({
         <Legend wrapperStyle={{ fontSize: 12 }} />
         <Area
           type="monotone"
-          name="Gols pro"
+          name="Gols pró"
           dataKey="golsPro"
           stroke={cores.destaque}
           fill="url(#gradPro)"
@@ -100,7 +100,7 @@ export function GraficoGols({
         />
         <Line
           type="monotone"
-          name="Media movel (pro)"
+          name="Média móvel (pró)"
           dataKey="mmGolsPro"
           stroke={cores.destaque}
           strokeWidth={3}
@@ -109,7 +109,7 @@ export function GraficoGols({
         />
         <Line
           type="monotone"
-          name="Media movel (contra)"
+          name="Média móvel (contra)"
           dataKey="mmGolsContra"
           stroke={COR_ADVERSARIO}
           strokeWidth={3}
@@ -172,7 +172,7 @@ export function GraficoNota({
         <Tooltip contentStyle={tooltipStyle} />
         <Line
           type="monotone"
-          name="Nota media"
+          name="Nota média"
           dataKey="notaMediaTime"
           stroke={cores.conteudo}
           strokeWidth={2}

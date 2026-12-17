@@ -183,7 +183,7 @@ export function HeroKpis({
             />
             <KpiHero
               icone={<IconeCheck />}
-              rotulo="Vitorias"
+              rotulo="Vitórias"
               valor={dashboard.vitorias}
               cor={corNeutra}
             />

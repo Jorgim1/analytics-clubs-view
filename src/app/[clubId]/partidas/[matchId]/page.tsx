@@ -57,7 +57,7 @@ function LinhaJogador({ j }: { j: JogadorPartida }) {
           {j.craque ? <span title="Craque da partida">*</span> : null}
           {j.cartaoVermelho ? (
             <span
-              title="Cartao vermelho"
+              title="Cartão vermelho"
               className="inline-block h-3 w-2 rounded-sm bg-red-500"
             />
           ) : null}
@@ -117,7 +117,7 @@ export default async function DetalhePublicoPartidaPage({
               {detalhe.gols} x {detalhe.golsContra}
             </span>
             <span className="text-muted">
-              vs {detalhe.adversarioNome ?? "Adversario desconhecido"}
+              vs {detalhe.adversarioNome ?? "Adversário desconhecido"}
             </span>
           </div>
           <span className="text-sm text-muted">
@@ -140,12 +140,12 @@ export default async function DetalhePublicoPartidaPage({
         <StatCard
           label="Passes certos / tentados"
           value={`${detalhe.totais.passesCertos}/${detalhe.totais.passesTentados}`}
-          hint={`${detalhe.totais.precisaoPasse}% de precisao`}
+          hint={`${detalhe.totais.precisaoPasse}% de precisão`}
         />
         <StatCard
           label="Desarmes certos / tentados"
           value={`${detalhe.totais.desarmesCertos}/${detalhe.totais.desarmesTentados}`}
-          hint={`${detalhe.totais.precisaoDesarme}% de precisao`}
+          hint={`${detalhe.totais.precisaoDesarme}% de precisão`}
         />
         <StatCard label="Defesas" value={detalhe.totais.defesas} />
       </div>
@@ -165,7 +165,7 @@ export default async function DetalhePublicoPartidaPage({
               <THead>
                 <TR>
                   <TH>Jogador</TH>
-                  <TH>Posicao</TH>
+                  <TH>Posição</TH>
                   <TH>Nota</TH>
                   <TH>Gols</TH>
                   <TH>Assist.</TH>
@@ -188,7 +188,7 @@ export default async function DetalhePublicoPartidaPage({
           {/* Gols nao atribuidos (CA4) */}
           {detalhe.golsNaoAtribuidos > 0 ? (
             <p className="text-sm text-muted">
-              {detalhe.golsNaoAtribuidos} gol(s) nao atribuido(s) (IA ou contra).
+              {detalhe.golsNaoAtribuidos} gol(s) não atribuído(s) (IA ou contra).
             </p>
           ) : null}
         </CardContent>

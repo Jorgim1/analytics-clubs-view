@@ -76,10 +76,10 @@ export function SecaoVisaoGeral({ dashboard }: { dashboard: DashboardClube }) {
   return (
     <section className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold text-brand-3">Visao geral</h2>
+        <h2 className="text-lg font-semibold text-brand-3">Visão geral</h2>
         <div className="flex flex-wrap gap-4 text-sm text-muted">
           <span>
-            Divisao:{" "}
+            Divisão:{" "}
             <span className="text-brand-2">
               {d.identidade.divisaoAtual ?? "--"}
             </span>
@@ -96,7 +96,7 @@ export function SecaoVisaoGeral({ dashboard }: { dashboard: DashboardClube }) {
       {!d.temPartidas ? (
         <Card>
           <CardContent className="py-10 text-center text-sm text-muted">
-            Este clube ainda nao tem partidas contabilizadas.
+            Este clube ainda não tem partidas contabilizadas.
           </CardContent>
         </Card>
       ) : (
@@ -105,17 +105,17 @@ export function SecaoVisaoGeral({ dashboard }: { dashboard: DashboardClube }) {
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <StatCard label="Jogos" value={d.jogos} />
             <StatCard
-              label="Vitorias / Empates / Derrotas"
+              label="Vitórias / Empates / Derrotas"
               value={`${d.vitorias} / ${d.empates} / ${d.derrotas}`}
             />
             <StatCard label="Aproveitamento" value={`${d.aproveitamento}%`} />
             <StatCard
               label="Saldo de gols"
               value={d.saldo > 0 ? `+${d.saldo}` : d.saldo}
-              hint={`${d.golsPro} pro / ${d.golsContra} contra`}
+              hint={`${d.golsPro} pró / ${d.golsContra} contra`}
             />
             <StatCard
-              label="Gols pro / jogo"
+              label="Gols pró / jogo"
               value={d.golsProPorJogo.toFixed(2)}
             />
             <StatCard
@@ -134,12 +134,12 @@ export function SecaoVisaoGeral({ dashboard }: { dashboard: DashboardClube }) {
           <div className="grid gap-4 lg:grid-cols-2">
             <Card>
               <CardHeader>
-                <CardTitle>Forma e sequencias</CardTitle>
+                <CardTitle>Forma e sequências</CardTitle>
               </CardHeader>
               <CardContent className="flex flex-col gap-4">
                 <div className="flex flex-col gap-1">
                   <span className="text-xs uppercase tracking-wide text-muted">
-                    Ultimos 5 (recente -&gt; antigo)
+                    Últimos 5 (recente -&gt; antigo)
                   </span>
                   <div className="flex gap-1">
                     {d.ultimos5.length === 0 ? (
@@ -152,7 +152,7 @@ export function SecaoVisaoGeral({ dashboard }: { dashboard: DashboardClube }) {
                 <div className="grid grid-cols-3 gap-3 text-sm">
                   <div className="flex flex-col">
                     <span className="text-xs uppercase tracking-wide text-muted">
-                      Sequencia atual
+                      Sequência atual
                     </span>
                     <span className="text-brand-2">
                       {d.sequenciaAtual
@@ -162,7 +162,7 @@ export function SecaoVisaoGeral({ dashboard }: { dashboard: DashboardClube }) {
                   </div>
                   <div className="flex flex-col">
                     <span className="text-xs uppercase tracking-wide text-muted">
-                      Maior seq. vitorias
+                      Maior seq. vitórias
                     </span>
                     <span className="text-brand-2">
                       {d.maiorSequenciaVitorias}
@@ -182,7 +182,7 @@ export function SecaoVisaoGeral({ dashboard }: { dashboard: DashboardClube }) {
 
             <Card>
               <CardHeader>
-                <CardTitle>Ultima partida</CardTitle>
+                <CardTitle>Última partida</CardTitle>
               </CardHeader>
               <CardContent className="flex flex-col gap-2 text-sm">
                 {d.ultimaPartida ? (
@@ -193,7 +193,7 @@ export function SecaoVisaoGeral({ dashboard }: { dashboard: DashboardClube }) {
                         {d.ultimaPartida.gols} x {d.ultimaPartida.golsContra}
                       </span>
                       <span className="text-muted">
-                        vs {d.ultimaPartida.adversarioNome ?? "Adversario"}
+                        vs {d.ultimaPartida.adversarioNome ?? "Adversário"}
                       </span>
                     </div>
                     <span className="text-muted">
@@ -237,7 +237,7 @@ export function SecaoVisaoGeral({ dashboard }: { dashboard: DashboardClube }) {
                 valor={d.artilheiro ? `${d.artilheiro.valor} gols` : null}
               />
               <Destaque
-                titulo="Lider de assistencias"
+                titulo="Líder de assistências"
                 nome={d.liderAssistencias?.playername ?? null}
                 valor={
                   d.liderAssistencias
@@ -251,7 +251,7 @@ export function SecaoVisaoGeral({ dashboard }: { dashboard: DashboardClube }) {
                 valor={d.maisCraque ? `${d.maisCraque.valor}x` : null}
               />
               <Destaque
-                titulo="Melhor nota media (min. 5 jogos)"
+                titulo="Melhor nota média (mín. 5 jogos)"
                 nome={d.melhorNotaMedia?.playername ?? null}
                 valor={
                   d.melhorNotaMedia ? d.melhorNotaMedia.valor.toFixed(1) : null

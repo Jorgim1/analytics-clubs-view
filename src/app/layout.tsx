@@ -5,7 +5,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "Analytics Clubs",
   description:
-    "Estatisticas e historico de clubes do Modo Clubs do EA FC 27, alem das 10 ultimas partidas da EA.",
+    "Estatísticas e histórico de clubes do Modo Clubs do EA FC 27, além das 10 últimas partidas da EA.",
 };
 
 export default function RootLayout({

@@ -8,9 +8,9 @@ import { cn } from "@/lib/cn";
 type Opcao = { rotulo: string; valor: string | null };
 
 const ATALHOS: Opcao[] = [
-  { rotulo: "Ultimos 5", valor: "5" },
-  { rotulo: "Ultimos 10", valor: "10" },
-  { rotulo: "Ultimos 20", valor: "20" },
+  { rotulo: "Últimos 5", valor: "5" },
+  { rotulo: "Últimos 10", valor: "10" },
+  { rotulo: "Últimos 20", valor: "20" },
   { rotulo: "Todos", valor: null },
 ];
 
@@ -66,14 +66,14 @@ export function FiltroJogos() {
   return (
     <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
       <span className="text-sm text-muted">
-        Recorte do dashboard (ultimas partidas)
+        Recorte do dashboard (últimas partidas)
       </span>
 
       <div className="flex flex-wrap items-center gap-2">
         <div
           className="inline-flex flex-wrap gap-1 rounded-lg surface-2 border border-app p-1"
           role="group"
-          aria-label="Filtrar por numero de jogos"
+          aria-label="Filtrar por número de jogos"
         >
           {ATALHOS.map((o) => {
             const ativo =
@@ -112,7 +112,7 @@ export function FiltroJogos() {
             onChange={(e) => setTexto(e.target.value)}
             onBlur={aplicarTexto}
             placeholder="Nº"
-            aria-label="Numero de jogos"
+            aria-label="Número de jogos"
             className="w-20 rounded-md surface-2 border border-app px-2 py-1.5 text-sm text-brand-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-3"
           />
           <button

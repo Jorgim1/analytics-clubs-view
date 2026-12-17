@@ -33,7 +33,7 @@ function formatarData(iso: string | null): string {
 }
 
 const rotuloResultado: Record<ResultadoPartida, string> = {
-  V: "Vitoria",
+  V: "Vitória",
   E: "Empate",
   D: "Derrota",
 };
@@ -71,12 +71,12 @@ export default async function HistoricoPublicoPage({
 
   return (
     <div className="flex flex-col gap-6">
-      <h2 className="text-lg font-semibold text-brand-3">Historico de partidas</h2>
+      <h2 className="text-lg font-semibold text-brand-3">Histórico de partidas</h2>
 
       {historico.total === 0 ? (
         <Card>
           <CardContent className="py-10 text-center text-sm text-muted">
-            Este clube ainda nao tem partidas contabilizadas.
+            Este clube ainda não tem partidas contabilizadas.
           </CardContent>
         </Card>
       ) : (
@@ -86,7 +86,7 @@ export default async function HistoricoPublicoPage({
               <THead>
                 <TR>
                   <TH>Data</TH>
-                  <TH>Adversario</TH>
+                  <TH>Adversário</TH>
                   <TH>Placar</TH>
                   <TH>Resultado</TH>
                   <TH>Selos</TH>
@@ -108,7 +108,7 @@ export default async function HistoricoPublicoPage({
                         href={`${base}/${p.matchId}`}
                         className="block"
                       >
-                        {p.adversarioNome ?? "Adversario desconhecido"}
+                        {p.adversarioNome ?? "Adversário desconhecido"}
                       </Link>
                     </TD>
                     <TD>
@@ -137,7 +137,7 @@ export default async function HistoricoPublicoPage({
           {historico.totalPaginas > 1 ? (
             <div className="flex items-center justify-between text-sm">
               <span className="text-muted">
-                Pagina {historico.pagina} de {historico.totalPaginas} (
+                Página {historico.pagina} de {historico.totalPaginas} (
                 {historico.total} partidas)
               </span>
               <div className="flex gap-2">
@@ -158,11 +158,11 @@ export default async function HistoricoPublicoPage({
                     href={`${base}?pagina=${historico.pagina + 1}`}
                     className="rounded-md bg-brand-3 px-3 py-1 font-medium text-on-3"
                   >
-                    Proxima
+                    Próxima
                   </Link>
                 ) : (
                   <span className="rounded-md surface-2 border border-app px-3 py-1 text-muted opacity-50">
-                    Proxima
+                    Próxima
                   </span>
                 )}
               </div>

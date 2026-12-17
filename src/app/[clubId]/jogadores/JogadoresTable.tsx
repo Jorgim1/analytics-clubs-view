@@ -45,12 +45,12 @@ type Coluna = {
 // Colunas da tabela de jogadores de linha (sem stats de goleiro).
 const COLUNAS_LINHA: Coluna[] = [
   { chave: "playername", rotulo: "Jogador", numerica: false },
-  { chave: "posicaoMaisJogada", rotulo: "Posicao", numerica: false },
+  { chave: "posicaoMaisJogada", rotulo: "Posição", numerica: false },
   { chave: "jogos", rotulo: "Jogos", numerica: true },
   { chave: "gols", rotulo: "Gols", numerica: true },
   { chave: "assistencias", rotulo: "Assist.", numerica: true },
   { chave: "gaPorJogo", rotulo: "G+A/jogo", numerica: true },
-  { chave: "notaMedia", rotulo: "Nota media", numerica: true },
+  { chave: "notaMedia", rotulo: "Nota média", numerica: true },
   { chave: "craque", rotulo: "Craque", numerica: true },
   { chave: "conversaoChutes", rotulo: "Conv. chutes %", numerica: true },
   { chave: "precisaoPasse", rotulo: "Passe %", numerica: true },
@@ -62,7 +62,7 @@ const COLUNAS_LINHA: Coluna[] = [
 const COLUNAS_GOLEIRO: Coluna[] = [
   { chave: "playername", rotulo: "Goleiro", numerica: false },
   { chave: "jogos", rotulo: "Jogos", numerica: true },
-  { chave: "notaMedia", rotulo: "Nota media", numerica: true },
+  { chave: "notaMedia", rotulo: "Nota média", numerica: true },
   { chave: "craque", rotulo: "Craque", numerica: true },
   { chave: "defesas", rotulo: "Defesas", numerica: true },
   { chave: "defesasPorJogo", rotulo: "Defesas/jogo", numerica: true },
@@ -148,7 +148,7 @@ export function JogadoresTable({
       {!ehGoleiro ? (
         <div className="flex items-center gap-2">
           <label htmlFor="filtro-pos" className="text-sm text-muted">
-            Filtrar por posicao:
+            Filtrar por posição:
           </label>
           <select
             id="filtro-pos"

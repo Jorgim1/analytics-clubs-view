@@ -29,7 +29,7 @@ function formatarData(iso: string | null): string {
 }
 
 const rotuloResultado: Record<ResultadoPartida, string> = {
-  V: "Vitoria",
+  V: "Vitória",
   E: "Empate",
   D: "Derrota",
 };
@@ -64,7 +64,7 @@ export async function SecaoHistorico({
     porPagina,
   });
   const base = `/${clubId}/partidas`;
-  const titulo = comFiltro ? `Ultimas ${ultimosN} partidas` : "Ultimas partidas";
+  const titulo = comFiltro ? `Últimas ${ultimosN} partidas` : "Últimas partidas";
 
   return (
     <section className="flex flex-col gap-6">
@@ -83,7 +83,7 @@ export async function SecaoHistorico({
       {historico.total === 0 ? (
         <Card>
           <CardContent className="py-10 text-center text-sm text-muted">
-            Este clube ainda nao tem partidas contabilizadas.
+            Este clube ainda não tem partidas contabilizadas.
           </CardContent>
         </Card>
       ) : (
@@ -92,7 +92,7 @@ export async function SecaoHistorico({
             <THead>
               <TR>
                 <TH>Data</TH>
-                <TH>Adversario</TH>
+                <TH>Adversário</TH>
                 <TH>Placar</TH>
                 <TH>Resultado</TH>
                 <TH>Selos</TH>
@@ -111,7 +111,7 @@ export async function SecaoHistorico({
                   </TD>
                   <TD>
                     <Link href={`${base}/${p.matchId}`} className="block">
-                      {p.adversarioNome ?? "Adversario desconhecido"}
+                      {p.adversarioNome ?? "Adversário desconhecido"}
                     </Link>
                   </TD>
                   <TD>
