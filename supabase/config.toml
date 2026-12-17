@@ -1,0 +1,14 @@
+# Configuracao do Supabase CLI para o projeto Analytics Clubs.
+# Ajuste project_id para o ref do seu projeto (Settings > General no dashboard).
+project_id = "analytics-clubs"
+
+[db]
+# Porta do Postgres local (supabase start). Nao afeta o projeto na nuvem.
+port = 54322
+major_version = 15
+
+[api]
+port = 54321
+schemas = ["public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
