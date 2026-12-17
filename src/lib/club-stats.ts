@@ -11,14 +11,24 @@ export type ResultadoPartida = "V" | "E" | "D";
 export type FiltroJogos = number;
 
 /**
- * Recebe um array JA ordenado do mais recente para o mais antigo e mantem
- * apenas os N primeiros. Sem N (undefined/null/<=0) retorna o array inteiro.
+ * Mantem as N partidas mais recentes. Ordena internamente (copia) do mais
+ * recente para o mais antigo, com timestamps nulos/zero por ultimo, entao o
+ * resultado nao depende da ordem de entrada. Sem N (undefined/null/<=0)
+ * retorna o array como recebido.
  */
 export function aplicarFiltroUltimosN<T extends { timestampEpoch: number }>(
-  ordenadasDesc: T[],
+  partidas: T[],
   n?: number | null,
 ): T[] {
-  return n && n > 0 ? ordenadasDesc.slice(0, n) : ordenadasDesc;
+  if (!n || n <= 0) return partidas;
+  const valido = (t: number) => (t > 0 ? t : -Infinity);
+  return [...partidas]
+    .sort((a, b) => {
+      const ta = valido(a.timestampEpoch);
+      const tb = valido(b.timestampEpoch);
+      return ta === tb ? 0 : tb > ta ? 1 : -1;
+    })
+    .slice(0, n);
 }
 
 /** Limite maximo aceito para o filtro de jogos (evita valores absurdos). */
@@ -458,10 +468,10 @@ export async function listarHistoricoPublico(
     .eq("equipe_id", equipeId)
     .eq("removido", false)
     .in("status_abandono", ["sem_indicio", "confirmada"])
-    .order("timestamp_epoch", {
-      referencedTable: "partidas",
-      ascending: false,
-    })
+    // Ordena as linhas de partida_clube pela coluna do pai (partidas). Com
+    // `referencedTable` o PostgREST ordenaria so o recurso embutido e o
+    // range cortaria linhas em ordem arbitraria.
+    .order("partidas(timestamp_epoch)", { ascending: false, nullsFirst: false })
     .range(offset, offset + porPagina - 1);
 
   const linhas = (data ?? []) as unknown as PartidaClubeRow[];
