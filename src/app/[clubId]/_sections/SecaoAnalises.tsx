@@ -114,15 +114,6 @@ export async function SecaoAnalises({
     aproveitamento: c.aproveitamento,
   }));
 
-  // HU035 - duplas
-  const linhasDuplas: LinhaTabela[] = a.duplas.map((d, i) => ({
-    _id: `d${i}`,
-    dupla: d.nomes,
-    jogos: d.jogos,
-    aproveitamento: d.aproveitamento,
-    saldo: d.saldo,
-  }));
-
   return (
     <section className="flex flex-col gap-6">
       <h2 className="text-lg font-semibold text-brand-3">Analises</h2>
@@ -150,41 +141,6 @@ export async function SecaoAnalises({
             ]}
             linhas={linhasConfronto}
           />
-        </CardContent>
-      </Card>
-
-      {/* HU035 */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Duplas (min. 5 jogos juntas)</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {linhasDuplas.length === 0 ? (
-            <p className="text-sm text-muted">
-              Nenhuma dupla com no minimo 5 jogos juntos ainda.
-            </p>
-          ) : (
-            <TabelaOrdenavel
-              ordenarPorInicial="jogos"
-              colunas={[
-                { chave: "dupla", rotulo: "Dupla" },
-                { chave: "jogos", rotulo: "Jogos", numerica: true },
-                {
-                  chave: "aproveitamento",
-                  rotulo: "Aproveit. %",
-                  numerica: true,
-                  formato: "porcentagem",
-                },
-                {
-                  chave: "saldo",
-                  rotulo: "Saldo",
-                  numerica: true,
-                  formato: "sinal",
-                },
-              ]}
-              linhas={linhasDuplas}
-            />
-          )}
         </CardContent>
       </Card>
 
