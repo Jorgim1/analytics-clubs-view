@@ -43,14 +43,14 @@ export default async function ClubePublicoPage({
 
       <SecaoVisaoGeral dashboard={dashboard} />
       <hr className="border-app" />
+      <SecaoJogadores {...comum} ultimosN={ultimosN} />
+      <hr className="border-app" />
       <SecaoEvolucao
         {...comum}
         ultimosN={ultimosN}
         cor3={clube.cores.cor3}
         cor2={clube.cores.cor2}
       />
-      <hr className="border-app" />
-      <SecaoJogadores {...comum} ultimosN={ultimosN} />
       <hr className="border-app" />
       <SecaoAnalises {...comum} ultimosN={ultimosN} />
       <hr className="border-app" />
