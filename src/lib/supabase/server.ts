@@ -37,6 +37,10 @@ export function createSupabaseServerClient() {
  * Cliente anonimo server-side (chave anon, SEM cookies de sessao). Le sempre
  * como visitante publico, respeitando as policies publicas (HT008), mesmo que
  * um dono/admin logado acesse as paginas publicas /club-id (HT009).
+ *
+ * Os GETs usam cache: "no-store": o fetch do Next 14 guarda respostas no Data
+ * Cache mesmo com force-dynamic, e o dashboard (URL sempre igual) ficava com
+ * numeros velhos apos correcoes de partida.
  */
 export function createSupabaseAnonClient() {
   return createClient(publicEnv.supabaseUrl, publicEnv.supabaseAnonKey, {
@@ -44,8 +48,12 @@ export function createSupabaseAnonClient() {
       autoRefreshToken: false,
       persistSession: false,
     },
+    global: { fetch: fetchSemCache },
   });
 }
+
+const fetchSemCache: typeof fetch = (input, init) =>
+  fetch(input, { ...init, cache: "no-store" });
 
 /**
  * Cliente administrativo com a chave service role. IGNORA RLS.
@@ -65,5 +73,6 @@ export function createSupabaseAdminClient() {
       autoRefreshToken: false,
       persistSession: false,
     },
+    global: { fetch: fetchSemCache },
   });
 }

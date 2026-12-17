@@ -213,6 +213,12 @@ function dashboardVazio(identidade: Identidade): DashboardClube {
   };
 }
 
+/**
+ * Fonte dos gols (decisao 8 das historias de usuario): placar, gols pro/contra,
+ * saldo, medias, clean sheets, resultado e Evolucao saem de partida_clube
+ * (gols da IA incluidos). So as estatisticas individuais (artilheiro, lideres,
+ * tabela de jogadores, precisaoPasse) saem de partida_jogador (humanos).
+ */
 function mapearPartida(l: PartidaClubeRow): PartidaResumo {
   const gols = l.gols ?? 0;
   const golsContra = l.gols_contra ?? 0;
