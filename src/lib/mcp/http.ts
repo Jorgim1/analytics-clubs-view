@@ -56,8 +56,17 @@ export function origemPermitida(headers: Headers): boolean {
 
 export const RESPOSTA_401 = { error: "Não autorizado." } as const;
 
-export function responder401(): Response {
-  return responder(401, RESPOSTA_401, { "WWW-Authenticate": "Bearer" });
+/**
+ * 401 sempre igual (sem token, token malformado, invalido, expirado ou
+ * revogado: nunca revela o motivo). Com `urlMetadados`, o desafio anuncia o
+ * OAuth (RFC 9728): a URL vem de `resolverIssuer`, nunca de entrada do cliente.
+ */
+export function responder401(urlMetadados?: string): Response {
+  return responder(401, RESPOSTA_401, {
+    "WWW-Authenticate": urlMetadados
+      ? `Bearer resource_metadata="${urlMetadados}", scope="mcp:read"`
+      : "Bearer",
+  });
 }
 
 export function responder405(): Response {

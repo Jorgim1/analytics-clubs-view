@@ -1,4 +1,3 @@
-import { extrairBearer } from "@/lib/mcp/token-core";
 import {
   origemPermitida,
   responder401,
@@ -10,6 +9,10 @@ import {
   semCache,
 } from "@/lib/mcp/http";
 import { tratarRequisicaoMcp } from "@/lib/mcp/servidor";
+import { validarAccessTokenOauth } from "@/lib/oauth/acesso";
+import { issuerDaRequisicao } from "@/lib/oauth/http";
+import { urlsOauth } from "@/lib/oauth/issuer";
+import { classificarBearer } from "@/lib/oauth/tokens";
 import {
   consumirCotaMcp,
   ErroInfraMcp,
@@ -18,30 +21,46 @@ import {
 
 /**
  * Endpoint MCP (Streamable HTTP, stateless, somente leitura). O middleware do
- * Next nao cobre /api/mcp: a autenticacao e feita aqui, por token Bearer.
+ * Next nao cobre /api/mcp: a autenticacao e feita aqui, por token Bearer. Dois
+ * tipos de credencial resolvem para o MESMO ContextoMcp: o token do clube
+ * (acm_) e o access token OAuth (acmo_, so aceito aqui). O 401 anuncia o
+ * OAuth (WWW-Authenticate com resource_metadata).
  *
- * GET e DELETE respondem 405: nao ha stream SSE nem sessao a encerrar no modo
- * stateless (permitido pela especificacao).
+ * GET e DELETE com Authorization respondem 405: nao ha stream SSE nem sessao
+ * a encerrar no modo stateless (permitido pela especificacao). GET sem
+ * Authorization responde 401 com o desafio, para clientes que sondam por GET
+ * descobrirem o OAuth.
  */
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export const maxDuration = 30;
+
+/** 401 com o desafio OAuth; sem issuer confiavel, o `Bearer` simples de sempre. */
+function desafio401(headers: Headers): Response {
+  const issuer = issuerDaRequisicao(headers);
+  return responder401(issuer ? urlsOauth(issuer).metadadosRecurso : undefined);
+}
 
 export async function POST(req: Request): Promise<Response> {
   try {
     if (!origemPermitida(req.headers)) return responder403();
 
     // Token so por cabecalho; a query string nunca e lida.
-    const token = extrairBearer(req.headers.get("authorization"));
-    if (!token) return responder401();
+    const cred = classificarBearer(req.headers.get("authorization"));
+    if (!cred) return desafio401(req.headers);
 
-    const validado = await validarTokenMcp(token);
-    if (!validado) return responder401();
+    const validado =
+      cred.tipo === "clube"
+        ? await validarTokenMcp(cred.token)
+        : await validarAccessTokenOauth(cred.token);
+    if (!validado) return desafio401(req.headers);
 
     const cota = await consumirCotaMcp(validado.ctx.equipeId, validado.tokenHash);
     if (!cota.permitido) {
       // retryAfterSeg = 0: token revogado ou substituido entre a validacao e a cota.
-      return cota.retryAfterSeg === 0 ? responder401() : responder429(cota.retryAfterSeg);
+      return cota.retryAfterSeg === 0
+        ? desafio401(req.headers)
+        : responder429(cota.retryAfterSeg);
     }
 
     return semCache(await tratarRequisicaoMcp(req, validado.ctx));
@@ -55,7 +74,8 @@ export async function POST(req: Request): Promise<Response> {
   }
 }
 
-export async function GET(): Promise<Response> {
+export async function GET(req: Request): Promise<Response> {
+  if (!req.headers.get("authorization")) return desafio401(req.headers);
   return responder405();
 }
 

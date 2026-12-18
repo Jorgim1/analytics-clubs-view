@@ -26,6 +26,7 @@ import {
   type PartidaDoClube,
 } from "@/lib/matches-query";
 import { buscarStatusTokenMcp } from "@/lib/mcp-token";
+import { listarAplicativosOauth } from "@/lib/oauth/grants";
 import { getSiteOrigin } from "@/lib/site-url";
 import { transferenciaPendenteDaEquipe } from "@/lib/transfers";
 import { ClubShell } from "../ClubShell";
@@ -134,13 +135,15 @@ export default async function ClubGestaoPage({
   );
 
   // Carrega tudo que o painel mostra numa tela so.
-  const [cores, escudoAtual, pendente, partidas, statusMcp] = await Promise.all([
-    buscarCoresDoClube(params.id, user.id),
-    escudoAtualDaEquipe(params.id),
-    transferenciaPendenteDaEquipe(params.id),
-    listarPartidasDoClube(params.id),
-    buscarStatusTokenMcp(params.id),
-  ]);
+  const [cores, escudoAtual, pendente, partidas, statusMcp, aplicativosMcp] =
+    await Promise.all([
+      buscarCoresDoClube(params.id, user.id),
+      escudoAtualDaEquipe(params.id),
+      transferenciaPendenteDaEquipe(params.id),
+      listarPartidasDoClube(params.id),
+      buscarStatusTokenMcp(params.id),
+      listarAplicativosOauth(params.id),
+    ]);
   const origem = getSiteOrigin();
   const mcpUrl = origem ? `${origem}/api/mcp` : null;
 
@@ -267,6 +270,7 @@ export default async function ClubGestaoPage({
         <McpTokenCard
           equipeId={params.id}
           status={statusMcp}
+          aplicativos={aplicativosMcp}
           mcpUrl={mcpUrl}
         />
 

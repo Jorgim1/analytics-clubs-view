@@ -8,6 +8,7 @@ import {
   emitirTokenMcp,
   revogarTokenMcpDaEquipe,
 } from "@/lib/mcp-token";
+import { revogarGrantsOauthDaEquipe } from "@/lib/oauth/grants";
 import { equipeEhDoDono } from "@/lib/owner";
 
 export type McpTokenState = {
@@ -97,6 +98,35 @@ export async function revogarTokenMcp(
   const resultado = await revogarTokenMcpDaEquipe(equipeId);
   if (!resultado.ok) {
     return { erro: "Não foi possível revogar o token agora. Tente novamente." };
+  }
+
+  revalidarPaineis(equipeId);
+  return { ok: true };
+}
+
+/**
+ * Desconecta os aplicativos conectados por OAuth (ChatGPT, Claude, Gemini...)
+ * sem trocar o token do clube: revoga so os grants OAuth. Mesma autorização do
+ * token (dono do clube ou admin). Exige confirmação.
+ */
+export async function desconectarAplicativosMcp(
+  _prev: McpTokenState,
+  formData: FormData,
+): Promise<McpTokenState> {
+  const equipeId = String(formData.get("equipeId") ?? "");
+  const confirmar = String(formData.get("confirmar") ?? "") === "1";
+  if (!UUID_REGEX.test(equipeId)) return { erro: "Clube inválido." };
+
+  const auth = await autorizarAcaoMcp(equipeId);
+  if ("erro" in auth) return { erro: auth.erro };
+
+  if (!confirmar) return { precisaConfirmar: true };
+
+  const resultado = await revogarGrantsOauthDaEquipe(equipeId);
+  if (!resultado.ok) {
+    return {
+      erro: "Não foi possível desconectar os aplicativos agora. Tente novamente.",
+    };
   }
 
   revalidarPaineis(equipeId);

@@ -8,6 +8,7 @@ import {
   hashToken,
   TOKEN_REGEX,
 } from "@/lib/mcp/token-core";
+import { revogarGrantsOauthDaEquipe } from "@/lib/oauth/grants";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
 
 /**
@@ -193,6 +194,10 @@ export async function emitirTokenMcp(
     };
   }
 
+  // Token novo: os acessos OAuth da geracao anterior deixam de valer. A
+  // validacao em tempo de requisicao ja os derruba; a cascata os remove do painel.
+  await revogarGrantsOauthDaEquipe(equipeId);
+
   return {
     ok: true,
     token,
@@ -229,6 +234,10 @@ async function revogar(
     console.error("[mcp] falha ao revogar token", { codigo: error.code });
     return { ok: false };
   }
+  // Cascata: derruba tambem os grants OAuth da equipe (sempre, idempotente).
+  // Falha da cascata nao muda o resultado: a validacao em requisicao ja nega
+  // os grants quando o token do clube deixa de valer.
+  await revogarGrantsOauthDaEquipe(equipeId);
   return { ok: true, revogou: (data ?? []).length > 0 };
 }
 
@@ -357,4 +366,76 @@ export async function consumirCotaMcp(
     restantes: Number(linha.restantes ?? 0),
     retryAfterSeg: Number(linha.retry_after_seg ?? 0),
   };
+}
+
+function contextoDe(linha: LinhaToken, equipe: EquipeEmbutida): ContextoMcp {
+  return Object.freeze({
+    equipeId: linha.equipe_id,
+    clubId: equipe.club_id ?? null,
+    nomeClube: equipe.nome_oficial ?? equipe.nome_cadastro ?? "",
+  });
+}
+
+/**
+ * Mesmas consulta e regras de `validarTokenMcp`, SEM gravar `ultimo_uso_em`.
+ * Usada pela pagina de consentimento OAuth para saber a que clube pertence o
+ * token colado. Retorna null por qualquer motivo de rejeicao (sem distinguir);
+ * lanca ErroInfraMcp so em falha de infraestrutura. Nunca loga o token.
+ */
+export async function resolverTokenClubeBruto(
+  tokenBruto: string,
+): Promise<TokenValidado | null> {
+  if (!TOKEN_REGEX.test(tokenBruto)) return null;
+  const hash = hashToken(tokenBruto);
+
+  const db = createSupabaseAdminClient();
+  const { data, error } = await db
+    .from("mcp_tokens")
+    .select(COLUNAS_TOKEN)
+    .eq("token_hash", hash)
+    .maybeSingle();
+  if (error) {
+    console.error("[mcp] falha ao resolver token", { codigo: error.code });
+    throw new ErroInfraMcp(error.code ?? "desconhecido");
+  }
+  if (!data) return null;
+
+  const linha = data as unknown as LinhaToken;
+  if (!compararHashes(hash, linha.token_hash)) return null;
+  if (!tokenValeParaEquipe(linha)) return null;
+  const equipe = equipeDe(linha);
+  if (!equipe) return null;
+  return { ctx: contextoDe(linha, equipe), tokenHash: hash };
+}
+
+/**
+ * Verifica, em tempo de requisicao, que a geracao do token do clube gravada no
+ * grant OAuth continua valendo: mesmo `token_hash` em `mcp_tokens`, nao
+ * revogado, equipe nao excluida e mesmo dono da emissao. Devolve o mesmo
+ * `ContextoMcp` do Bearer direto; null se a geracao morreu. Lanca
+ * ErroInfraMcp so em falha de infraestrutura.
+ */
+export async function lerGeracaoDoTokenClube(
+  equipeId: string,
+  tokenHashDoGrant: string,
+): Promise<TokenValidado | null> {
+  if (!UUID_REGEX.test(equipeId)) return null;
+  const db = createSupabaseAdminClient();
+  const { data, error } = await db
+    .from("mcp_tokens")
+    .select(COLUNAS_TOKEN)
+    .eq("equipe_id", equipeId)
+    .maybeSingle();
+  if (error) {
+    console.error("[mcp] falha ao ler geracao do token", { codigo: error.code });
+    throw new ErroInfraMcp(error.code ?? "desconhecido");
+  }
+  if (!data) return null;
+
+  const linha = data as unknown as LinhaToken;
+  if (!compararHashes(tokenHashDoGrant, linha.token_hash)) return null;
+  if (!tokenValeParaEquipe(linha)) return null;
+  const equipe = equipeDe(linha);
+  if (!equipe) return null;
+  return { ctx: contextoDe(linha, equipe), tokenHash: tokenHashDoGrant };
 }
