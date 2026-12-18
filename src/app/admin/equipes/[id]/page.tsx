@@ -4,6 +4,8 @@ import { notFound } from "next/navigation";
 import { Button, Card, CardContent, CardHeader, CardTitle } from "@/components/ui";
 import { buscarCoresDaEquipe } from "@/lib/owner";
 import { escudoAtualDaEquipe } from "@/lib/escudo";
+import { buscarStatusTokenMcp } from "@/lib/mcp-token";
+import { getSiteOrigin } from "@/lib/site-url";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
 import { AdminShell } from "../../AdminShell";
 import { EditarEquipeForm } from "../EditarEquipeForm";
@@ -12,6 +14,7 @@ import { ExcluirEquipeForm } from "../ExcluirEquipeForm";
 import { ReativarButton } from "../ReativarButton";
 import { CoresForm } from "../../../club/[id]/cores/CoresForm";
 import { EscudoForm } from "../../../club/[id]/escudo/EscudoForm";
+import { McpTokenCard } from "../../../club/[id]/mcp/McpTokenCard";
 
 export const dynamic = "force-dynamic";
 
@@ -52,6 +55,9 @@ export default async function EditarEquipePage({
   // Cores/escudo atuais sem depender de dono_id (admin gerencia qualquer clube).
   const cores = excluida ? null : await buscarCoresDaEquipe(params.id);
   const escudoAtual = excluida ? null : await escudoAtualDaEquipe(params.id);
+  const statusMcp = excluida ? null : await buscarStatusTokenMcp(params.id);
+  const origem = getSiteOrigin();
+  const mcpUrl = origem ? `${origem}/api/mcp` : null;
 
   return (
     <AdminShell>
@@ -148,6 +154,14 @@ export default async function EditarEquipePage({
                 />
               </CardContent>
             </Card>
+
+            {statusMcp ? (
+              <McpTokenCard
+                equipeId={equipe.id as string}
+                status={statusMcp}
+                mcpUrl={mcpUrl}
+              />
+            ) : null}
 
             <Card className="max-w-lg">
               <CardHeader>

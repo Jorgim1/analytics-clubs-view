@@ -4,7 +4,11 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { requireAdmin } from "@/lib/auth";
+import { revogarTokenMcpAoMudarDono } from "@/lib/mcp-token";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
+
+const ERRO_REVOGAR_MCP =
+  "Não foi possível revogar o acesso por IA do clube agora. Nada foi alterado. Tente novamente.";
 
 export type CadastroState = { erro?: string };
 
@@ -241,6 +245,10 @@ export async function definirDono(
     };
   }
 
+  // Troca de dono: o token de acesso por IA do clube nao e herdado.
+  const revogado = await revogarTokenMcpAoMudarDono(id);
+  if (!revogado.ok) return { erro: ERRO_REVOGAR_MCP };
+
   const { error: upErr } = await db
     .from("equipes")
     .update({ dono_id: novoDono, atualizado_em: new Date().toISOString() })
@@ -274,6 +282,10 @@ export async function excluirEquipe(
   const confirmar = String(formData.get("confirmar") ?? "") === "1";
   if (id.length === 0) return { erro: "Equipe invalida." };
   if (!confirmar) return { precisaConfirmar: true };
+
+  // Equipe excluida nao responde: revoga o token de acesso por IA antes.
+  const revogado = await revogarTokenMcpAoMudarDono(id);
+  if (!revogado.ok) return { erro: ERRO_REVOGAR_MCP };
 
   const db = createSupabaseAdminClient();
   const { error } = await db

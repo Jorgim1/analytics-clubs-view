@@ -4,9 +4,13 @@ import { revalidatePath } from "next/cache";
 
 import { equipeEhDoDono } from "@/lib/owner";
 import { getPapel, getSessionUser } from "@/lib/auth";
+import { revogarTokenMcpAoMudarDono } from "@/lib/mcp-token";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
 
 export type TransferenciaState = { erro?: string; ok?: boolean };
+
+const ERRO_REVOGAR_MCP =
+  "Não foi possível revogar o acesso por IA do clube agora. Nada foi alterado. Tente novamente.";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -131,6 +135,10 @@ export async function aceitarTransferencia(
 
   const equipeId = t.equipe_id as string;
   const agora = new Date().toISOString();
+
+  // O novo dono nao herda o token de acesso por IA: revoga antes de trocar.
+  const revogado = await revogarTokenMcpAoMudarDono(equipeId);
+  if (!revogado.ok) return { erro: ERRO_REVOGAR_MCP };
 
   const { error: eqErr } = await db
     .from("equipes")

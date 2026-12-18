@@ -5,6 +5,7 @@ import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 
 import { requireAdmin } from "@/lib/auth";
+import { revogarTokenMcpAoMudarDono } from "@/lib/mcp-token";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
 
 export type NovoDonoState = {
@@ -69,6 +70,14 @@ export async function cadastrarDono(
   await db
     .from("perfis")
     .upsert({ id: userId, email, papel: "dono" }, { onConflict: "id" });
+
+  // A equipe pode ja ter dono: o token de acesso por IA nao e herdado.
+  const revogado = await revogarTokenMcpAoMudarDono(equipeId);
+  if (!revogado.ok) {
+    return {
+      erro: "Usuário criado, mas não foi possível vincular à equipe agora. Use 'Definir dono' para vinculá-lo.",
+    };
+  }
 
   // Vincula o dono a equipe selecionada (CA4).
   const { error: vincErr } = await db

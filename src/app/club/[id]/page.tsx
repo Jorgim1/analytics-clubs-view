@@ -25,10 +25,13 @@ import {
   listarPartidasDoClube,
   type PartidaDoClube,
 } from "@/lib/matches-query";
+import { buscarStatusTokenMcp } from "@/lib/mcp-token";
+import { getSiteOrigin } from "@/lib/site-url";
 import { transferenciaPendenteDaEquipe } from "@/lib/transfers";
 import { ClubShell } from "../ClubShell";
 import { CoresForm } from "./cores/CoresForm";
 import { EscudoForm } from "./escudo/EscudoForm";
+import { McpTokenCard } from "./mcp/McpTokenCard";
 import { TransferenciaForm } from "./transferencia/TransferenciaForm";
 
 export const dynamic = "force-dynamic";
@@ -131,12 +134,15 @@ export default async function ClubGestaoPage({
   );
 
   // Carrega tudo que o painel mostra numa tela so.
-  const [cores, escudoAtual, pendente, partidas] = await Promise.all([
+  const [cores, escudoAtual, pendente, partidas, statusMcp] = await Promise.all([
     buscarCoresDoClube(params.id, user.id),
     escudoAtualDaEquipe(params.id),
     transferenciaPendenteDaEquipe(params.id),
     listarPartidasDoClube(params.id),
+    buscarStatusTokenMcp(params.id),
   ]);
+  const origem = getSiteOrigin();
+  const mcpUrl = origem ? `${origem}/api/mcp` : null;
 
   const pendentes = partidas.filter((p) => p.statusAbandono === "pendente");
   const ultimas = partidas.slice(0, RESUMO_PARTIDAS);
@@ -256,6 +262,13 @@ export default async function ClubGestaoPage({
             </CardContent>
           </Card>
         </div>
+
+        {/* Acesso por IA (MCP) */}
+        <McpTokenCard
+          equipeId={params.id}
+          status={statusMcp}
+          mcpUrl={mcpUrl}
+        />
 
         {/* Transferir clube */}
         <Card>
