@@ -1,29 +1,39 @@
 # Acesso por IA (servidor MCP)
 
-O Analytics Clubs tem um servidor **MCP** (Model Context Protocol) somente leitura. O manager conecta a IA dele (Claude, Kiro, Cursor etc.) ao servidor e pede, em linguagem natural, relatórios, comparativos e dashboards sobre as partidas e os jogadores **do próprio clube**. O servidor só fornece dados estruturados; a IA do manager monta o relatório.
+O Analytics Clubs tem um servidor **MCP** (Model Context Protocol) somente leitura. O manager conecta a IA dele (ChatGPT, Gemini, Claude, Kiro, Cursor etc.) ao servidor e pede, em linguagem natural, relatórios, comparativos e dashboards sobre as partidas e os jogadores **do próprio clube**. O servidor só fornece dados estruturados; a IA do manager monta o relatório.
 
 - Endereço: `https://<site>/api/mcp` (no site atual: `https://analytics-clubs-view.vercel.app/api/mcp`). O painel do clube mostra o endereço exato, com botão de copiar.
-- Autenticação: cabeçalho `Authorization: Bearer <token>`. Cada clube tem um único token.
+- Autenticação, dois caminhos que chegam ao mesmo clube:
+  - **OAuth** (ChatGPT, Gemini, conector remoto do Claude): o aplicativo abre uma página de autorização do Analytics Clubs, onde o manager **cola o token do clube** e clica em **Permitir**. Não pede login no site.
+  - **Bearer direto** (Kiro, Cursor, Claude Desktop com `mcp-remote`, Claude Code): cabeçalho `Authorization: Bearer <token>`, como sempre foi.
+- Cada clube tem um único token. O token do painel é a "senha" dos dois caminhos.
 - Transporte: Streamable HTTP, modo stateless (sem sessão), respostas em JSON.
 
-## 1. Antes de tudo: aplicar a migration 0005 (manual)
+## 1. Antes de tudo: aplicar as migrations (manual)
 
-O deploy na Vercel **não aplica SQL no banco**. A tabela de tokens só passa a existir depois que você colar a migration no SQL Editor do Supabase. Enquanto isso não for feito, o card "Acesso por IA (MCP)" mostra "Recurso ainda não habilitado neste ambiente." e o endpoint responde 503.
+O deploy na Vercel **não aplica SQL no banco**. As tabelas só passam a existir depois que você colar cada migration no SQL Editor do Supabase.
 
-Passo a passo:
+- **`0005_mcp_tokens.sql`**: tabela de tokens do clube. Sem ela, o card "Acesso por IA (MCP)" mostra "Recurso ainda não habilitado neste ambiente." e o endpoint responde 503.
+- **`0006_mcp_oauth.sql`**: tabelas e funções do OAuth (clientes registrados, códigos, tokens e limites de taxa). Sem ela, o acesso por **Bearer direto continua funcionando**, mas ChatGPT, Gemini e o conector do Claude não conectam: as rotas `/oauth/*` respondem 503 ou mostram "Recurso ainda não habilitado neste ambiente." e a seção "Aplicativos conectados" do card some.
+
+Aplique as duas na ordem (0005 e depois 0006). Passo a passo (vale para cada uma; troque o nome do arquivo):
 
 1. Abra o painel do Supabase (<https://supabase.com/dashboard>) e entre no projeto do Analytics Clubs.
 2. No menu lateral, abra **SQL Editor** e clique em **New query**.
-3. No seu computador, abra o arquivo `supabase/migrations/0005_mcp_tokens.sql` deste repositório e copie **todo** o conteúdo (Ctrl+A, Ctrl+C).
+3. No seu computador, abra o arquivo `supabase/migrations/0005_mcp_tokens.sql` (ou `0006_mcp_oauth.sql`) deste repositório e copie **todo** o conteúdo (Ctrl+A, Ctrl+C).
 4. Cole no editor do Supabase e clique em **Run**.
-5. O resultado esperado é uma mensagem de sucesso (como "Success. No rows returned"). Se aparecer erro, copie a mensagem e não repita à força: a migration é idempotente (`if not exists` / `create or replace`), então rodar de novo é seguro, mas o erro precisa ser entendido.
-6. Confira: em **Table Editor** deve existir a tabela `mcp_tokens`. Em uma nova query, `select count(*) from public.mcp_tokens;` deve devolver `0`.
+5. O resultado esperado é uma mensagem de sucesso (como "Success. No rows returned"). Se aparecer erro, copie a mensagem e não repita à força: as migrations são idempotentes (`if not exists` / `create or replace`), então rodar de novo é seguro, mas o erro precisa ser entendido.
+6. Confira: em **Table Editor** deve existir a tabela `mcp_tokens` (0005) e as tabelas `oauth_clientes`, `oauth_codigos`, `oauth_tokens` e `oauth_limites` (0006). Em uma nova query, `select count(*) from public.oauth_clientes;` deve devolver `0`.
 
 Notas:
 
-- A migration cria a tabela `mcp_tokens` (com RLS ligado e **sem nenhuma policy**), um índice único por hash do token e a função `mcp_registrar_uso`, usada pelo limite de requisições. Ela não altera nenhuma tabela existente.
-- Aplique **antes ou logo depois** do deploy. Sem ela, nada quebra no resto do site: só o recurso de IA fica indisponível.
+- A 0005 cria a tabela `mcp_tokens` (com RLS ligado e **sem nenhuma policy**), um índice único por hash do token e a função `mcp_registrar_uso`, usada pelo limite de requisições. A 0006 segue o mesmo padrão (RLS sem policy, acesso só pela chave de serviço). Nenhuma das duas altera tabelas existentes.
+- Aplique **antes ou logo depois** do deploy. Sem elas, nada quebra no resto do site: só o recurso de IA (ou só o OAuth) fica indisponível.
 - O `supabase/README.md` descreve também o caminho pela Supabase CLI (`supabase db push`). Para este projeto, o caminho recomendado é colar no SQL Editor.
+
+### Variável `NEXT_PUBLIC_SITE_URL` (recomendada)
+
+O OAuth publica o endereço do site (o "issuer") nos metadados e o cliente de IA exige que ele seja sempre o mesmo. Na Vercel, defina `NEXT_PUBLIC_SITE_URL=https://analytics-clubs-view.vercel.app` **somente no ambiente Production** e refaça o deploy. Sem a variável, o servidor usa o endereço acessado, o que também funciona, mas muda entre produção e previews. Com a variável definida, as respostas dos metadados podem ser guardadas em cache por 60 segundos.
 
 ## 2. Gerar o token
 
@@ -40,17 +50,113 @@ Há um token por clube. Quem pode gerar: **o dono do clube** (só do próprio cl
 1. Entre em `/admin/login`, abra **Equipes** e a página da equipe (`/admin/equipes/<id>`).
 2. No card **Acesso por IA (MCP)**, clique em **Gerar token** e repasse o token ao dono por um canal seguro.
 
-O mesmo card mostra o estado (sem token ou ativo, com prefixo, data de criação e último uso), os botões **Gerar novo token (substitui o atual)** e **Revogar**, o endereço do servidor e trechos de configuração prontos para copiar.
+O mesmo card mostra o estado (sem token ou ativo, com prefixo, data de criação e último uso), os botões **Gerar novo token (substitui o atual)** e **Revogar**, a lista de **Aplicativos conectados** por OAuth (nome e data) com o botão **Desconectar aplicativos**, o endereço do servidor e passos de conexão prontos para copiar.
 
-Gerar um novo token **substitui** o anterior: o antigo para de funcionar na hora, e o painel pede confirmação antes.
+Gerar um novo token **substitui** o anterior: o antigo para de funcionar na hora, os aplicativos conectados por OAuth também são desconectados, e o painel pede confirmação antes.
 
 ## 3. Configurar o cliente de IA
 
-O servidor **não usa OAuth**: ele aceita só o token fixo no cabeçalho `Authorization`. A especificação do MCP trata a autorização como opcional, então isso é permitido, mas clientes que só conectam por OAuth não funcionam com este servidor. Use um cliente que permita enviar um cabeçalho personalizado (todos os abaixo permitem).
+Há dois caminhos. Escolha pelo cliente:
 
-Substitua `acm_COLE_O_TOKEN_AQUI` pelo token e use o endereço do seu site. Não compartilhe o token nem o grave em repositórios.
+| Cliente | Caminho | Onde vai o token do clube |
+|---|---|---|
+| ChatGPT (web) | OAuth | Colado na página de autorização do Analytics Clubs |
+| Claude (conector remoto, web e Desktop) | OAuth | Colado na página de autorização |
+| Gemini CLI | OAuth | Colado na página de autorização |
+| Gemini Enterprise | OAuth com cliente registrado por você | Colado na página de autorização |
+| Gemini API / AI Studio (Managed Agents) | Bearer | Credencial `bearer_token` |
+| Kiro, Cursor, Claude Desktop (`mcp-remote`), Claude Code | Bearer | Cabeçalho `Authorization` na configuração |
 
-### Claude Desktop
+Nos fluxos OAuth o token **não** vai em nenhuma configuração do aplicativo: o aplicativo abre a página de autorização do Analytics Clubs e você cola o token do painel ali. Não compartilhe o token nem o grave em repositórios.
+
+Estado dos testes: o fluxo OAuth foi verificado por testes automatizados da lógica e por revisão de código. **Ainda não foi testado com o ChatGPT, o Gemini nem o Claude reais**, e os menus abaixo seguem a documentação de cada empresa consultada em dezembro de 2026, que muda com frequência. Se algo divergir, vale a documentação do cliente. Antes de conectar uma IA, rode o script da seção 8 para conferir o servidor.
+
+### ChatGPT (OAuth)
+
+Segundo a documentação da OpenAI, servidores MCP personalizados são adicionados no ChatGPT **na web**, e em workspaces Business, Enterprise e Edu a permissão "Create plugins with MCPs" controla quem pode adicionar.
+
+1. Gere o token do clube no painel (seção 2) e deixe-o copiado.
+2. No ChatGPT (chatgpt.com), abra **Plugins**, clique em **+** e escolha **Add custom MCP server** (adicionar servidor MCP personalizado).
+3. Informe um nome e, em **URL**, `https://analytics-clubs-view.vercel.app/api/mcp`.
+4. Em **Authentication** (autenticação), escolha **OAuth**. Em geral o ChatGPT descobre as configurações e se registra sozinho: não preencha ID nem segredo de cliente.
+5. Aceite o aviso de risco e clique em **Create** (criar).
+6. O ChatGPT abre a página **Autorizar acesso aos dados do clube** do Analytics Clubs. Confira o nome do aplicativo e o endereço de retorno (deve ser `chatgpt.com`), **cole o token do painel** no campo e clique em **Permitir**.
+7. De volta ao ChatGPT, o conector aparece como conectado. Abra uma conversa, ative o conector e peça um relatório.
+
+**Se o diálogo pedir ID e segredo do cliente** (em vez de registrar sozinho), crie o cliente com o comando abaixo, usando o endereço de retorno que o próprio ChatGPT mostrar na tela (o campo `redirect_uris`), e cole o `client_id` e o `client_secret` devolvidos.
+
+> **Atenção:** um cliente registrado e **ainda não usado é apagado em 24 horas**. Execute o `curl` e preencha o diálogo no mesmo dia, e faça a primeira autorização logo em seguida. Se expirar, repita o `curl`.
+
+```bash
+curl -s -X POST "https://analytics-clubs-view.vercel.app/oauth/register" \
+  -H "Content-Type: application/json" \
+  -d '{
+        "client_name": "ChatGPT",
+        "redirect_uris": ["COLE_AQUI_O_ENDERECO_DE_RETORNO_MOSTRADO_PELO_CHATGPT"],
+        "token_endpoint_auth_method": "client_secret_post"
+      }'
+```
+
+A resposta traz `client_id` e `client_secret` (o segredo só aparece nesta resposta; o servidor guarda apenas o hash). Se o diálogo permitir escolher o método de autenticação, use `client_secret_post` ou troque o valor acima por `client_secret_basic`.
+
+### Claude (conector remoto, OAuth)
+
+Segundo a documentação da Anthropic, o Claude conecta ao servidor a partir da nuvem da Anthropic (nosso endereço é público, então funciona), registra-se sozinho e usa o endereço de retorno `https://claude.ai/api/mcp/auth_callback`.
+
+1. Abra o diretório de conectores (<https://claude.ai/customize/connectors>), clique em **Add** e depois em **Add custom connector**.
+2. Informe a URL `https://analytics-clubs-view.vercel.app/api/mcp`. A URL deve ser exatamente esta, com o caminho `/api/mcp`.
+3. Deixe as configurações avançadas de OAuth em branco e clique em **Add**.
+4. Clique em **Connect**. O Claude abre a página de autorização do Analytics Clubs: **cole o token do painel** e clique em **Permitir**.
+5. Ative o conector em uma conversa e peça o relatório.
+
+Em planos Team e Enterprise, o conector é adicionado por um Owner e a autorização é feita por quem usa; cada pessoa precisa do token do clube. Se preferir o cabeçalho fixo em vez de OAuth, use a "Opção A" da seção "Claude Desktop" mais abaixo.
+
+### Gemini
+
+**Gemini CLI (OAuth).** O Gemini CLI descobre o OAuth sozinho ao receber o `401` do servidor e se registra pelo registro dinâmico. Em `~/.gemini/settings.json` (ou `.gemini/settings.json` do projeto), adicione o servidor com o campo `httpUrl` (o campo `url` é para servidores SSE):
+
+```json
+{
+  "mcpServers": {
+    "analytics-clubs": {
+      "httpUrl": "https://analytics-clubs-view.vercel.app/api/mcp"
+    }
+  }
+}
+```
+
+Depois, no Gemini CLI, rode `/mcp auth analytics-clubs`. O navegador abre a página de autorização do Analytics Clubs: cole o token do painel e clique em **Permitir**. O Gemini CLI guarda os tokens OAuth em `~/.gemini/mcp-oauth-tokens.json` e os renova sozinho. Referência: [documentação do Gemini CLI](https://github.com/google-gemini/gemini-cli/blob/main/docs/tools/mcp-server.md).
+
+**Gemini Enterprise (OAuth com cliente registrado por você).** Na documentação do Google, o servidor MCP personalizado do Gemini Enterprise não descobre o OAuth: o administrador digita as URLs e informa um ID e um segredo de cliente. Por isso você registra o cliente antes.
+
+> **Atenção:** um cliente registrado e **ainda não usado é apagado em 24 horas**. Faça o `curl` e a configuração no console do Gemini Enterprise e a primeira autorização **no mesmo dia**. Se expirar, repita o `curl`.
+
+1. Registre o cliente (o endereço de retorno é o do Gemini Enterprise):
+
+   ```bash
+   curl -s -X POST "https://analytics-clubs-view.vercel.app/oauth/register" \
+     -H "Content-Type: application/json" \
+     -d '{
+           "client_name": "Gemini Enterprise",
+           "redirect_uris": ["https://vertexaisearch.cloud.google.com/oauth-redirect"],
+           "token_endpoint_auth_method": "client_secret_basic"
+         }'
+   ```
+
+   No PowerShell, use `Invoke-RestMethod -Method Post -Uri https://analytics-clubs-view.vercel.app/oauth/register -ContentType application/json -Body '<o mesmo JSON>'`. A resposta traz `client_id` e `client_secret`; anote os dois (o segredo só aparece nesta resposta).
+2. No console do Gemini Enterprise, adicione o servidor MCP personalizado e preencha: **MCP URL** `https://analytics-clubs-view.vercel.app/api/mcp`; **Authorization URL** `https://analytics-clubs-view.vercel.app/oauth/authorize`; **Token URL** `https://analytics-clubs-view.vercel.app/oauth/token`; **Client ID** e **Client secret** da resposta; **Scopes** `mcp:read`.
+3. Marque **Enable PKCE Support**. Este servidor exige PKCE (S256).
+4. Conclua o cadastro e, quando o Gemini pedir a autorização, a página do Analytics Clubs abre: cole o token do painel e clique em **Permitir**.
+
+Não testado: se o Gemini Enterprise tolera o parâmetro `iss` que o servidor devolve no redirecionamento (a RFC 9207 manda ignorar parâmetros desconhecidos, mas o fluxo do Google não documenta isso).
+
+**Gemini API e Google AI Studio (Managed Agents).** A documentação do AI Studio permite que uma ferramenta `mcp_server` remota use uma credencial `bearer_token` estática. Neste caso use o token do clube (`acm_...`) como credencial, sem OAuth. Não testado por nós.
+
+**App Gemini (gemini.google.com).** Não encontrei documentação de conector MCP remoto personalizado com OAuth no app de consumo, então não há instrução nem promessa de suporte.
+
+### Claude Desktop (Bearer: cabeçalho fixo)
+
+Substitua `acm_COLE_O_TOKEN_AQUI` pelo token e use o endereço do seu site nos trechos desta seção e das seguintes.
 
 **Opção A: conector personalizado remoto (sem instalar nada).** A documentação do Claude descreve que conectores personalizados aceitam um cabeçalho de requisição fixo (API key ou bearer token) nos planos Free, Pro, Max, Ultra, Team e Enterprise. Passos:
 
@@ -130,7 +236,7 @@ Qualquer cliente MCP que fale Streamable HTTP e permita um cabeçalho `Authoriza
 - Claude Code: `claude mcp add --transport http analytics-clubs <URL> --header "Authorization: Bearer <token>"`.
 - MCP Inspector: `npx @modelcontextprotocol/inspector --cli <URL> --transport http --header "Authorization: Bearer <token>" --method tools/list`.
 
-**ChatGPT e outros:** não verifiquei se os conectores deles aceitam cabeçalho fixo. Se só aceitarem OAuth, não conectam a este servidor.
+**Clientes que só falam OAuth** (como o ChatGPT) usam o caminho OAuth descrito no começo desta seção, não o cabeçalho fixo.
 
 ## 4. Exemplos de pedidos
 
@@ -202,10 +308,13 @@ O intervalo entre `de` e `ate` pode ter no máximo 400 dias. `serie_temporal` se
 - **Só o hash fica no banco.** O token (`acm_` + 43 caracteres aleatórios, 256 bits) é mostrado uma vez; o banco guarda apenas o SHA-256 e um prefixo de 12 caracteres para reconhecimento. O token não está em logs, não vai em URL (só no cabeçalho `Authorization`) e a comparação do hash é feita em tempo constante.
 - **Somente leitura.** As ferramentas só fazem `SELECT`. Não existe ferramenta de SQL livre nem de escrita.
 - **Isolamento por clube.** O clube é resolvido uma vez a partir do token e toda consulta filtra por ele. Nenhuma ferramenta aceita equipe ou clube como argumento, e nenhum jogador adversário é lido.
-- **Sem validade, com revogação.** O token não expira. Dono ou admin podem **Revogar** a qualquer momento no card.
+- **Sem validade, com revogação.** O token do clube não expira. Dono ou admin podem **Revogar** a qualquer momento no card.
 - **Revogação automática.** O token é revogado quando o clube é transferido para outro dono (aceite da transferência), quando o admin troca o dono ou cadastra um dono para a equipe, e quando a equipe é excluída. Reativar uma equipe excluída **não** restaura o token: o dono gera outro. Além disso, a cada requisição o servidor confere que a equipe não foi excluída e que o dono atual é o mesmo da emissão do token.
-- **Respostas genéricas.** Token ausente, malformado, inexistente, revogado ou substituído recebe sempre o mesmo `401` (com `WWW-Authenticate: Bearer`). Requisições com `Origin` de outro site recebem `403` (proteção exigida pela especificação contra DNS rebinding). `GET` e `DELETE` respondem `405`. Nenhuma resposta é guardada em cache (`Cache-Control: no-store`).
-- **Limite de requisições** por token (60 por minuto), contado no banco.
+- **OAuth.** Os aplicativos conectados por OAuth recebem um *access token* (`acmo_...`, vale 1 hora) e um *refresh token* (`acmr_...`, vale 60 dias e é trocado a cada renovação). O código de autorização (`acmk_...`) vale 5 minutos e só pode ser usado uma vez. O PKCE (S256) é obrigatório e o endereço de retorno precisa ser exatamente o registrado (em endereços locais, `localhost` e `127.0.0.1`, a porta é ignorada). Tudo é guardado só como hash SHA-256. Reapresentar um refresh token antigo ou um código já usado derruba a conexão inteira.
+- **Vínculo com o token do clube.** Cada conexão OAuth fica presa ao token do clube usado na autorização. Se o token for regenerado ou revogado, o clube for transferido, excluído ou mudar de dono, todas as conexões OAuth do clube deixam de funcionar na próxima requisição. O servidor confere isso a cada chamada, além de apagar as conexões na hora da revogação.
+- **Página de autorização.** O token do clube colado ali só trafega por `POST` (nunca na URL), nunca é gravado em log e a página não pode ser exibida dentro de outro site (`X-Frame-Options: DENY`). A mensagem para token inválido é sempre a mesma (não diz se o token existiu). Há limite de 20 tentativas por IP a cada 10 minutos.
+- **Respostas genéricas.** Token ausente, malformado, inexistente, revogado ou substituído (do clube ou OAuth) recebe sempre o mesmo `401`, com `WWW-Authenticate: Bearer resource_metadata="..."` apontando para os metadados OAuth. Requisições com `Origin` de outro site recebem `403` (proteção exigida pela especificação contra DNS rebinding). `GET` sem `Authorization` responde `401` (para o cliente descobrir o OAuth); `GET` com `Authorization` e `DELETE` respondem `405`. Nenhuma resposta é guardada em cache (`Cache-Control: no-store`).
+- **Limite de requisições** por clube (60 por minuto, compartilhado entre o Bearer direto e o OAuth), contado no banco.
 
 Cuidados do manager:
 
@@ -213,9 +322,41 @@ Cuidados do manager:
 - Os dados consultados são enviados ao provedor da IA que você conectou. Use um provedor em que você confie.
 - Nomes de jogadores e clubes são texto digitado por jogadores. O servidor avisa a IA para tratá-los como dados, nunca como instruções.
 
-## 7. Como testar
+## 7. Como revogar o acesso
 
-### Script de teste
+Dono do clube ou admin, no card **Acesso por IA (MCP)** do painel (`/club/<id>` ou `/admin/equipes/<id>`):
+
+| Objetivo | O que fazer | Efeito |
+|---|---|---|
+| Tirar só os aplicativos OAuth (ChatGPT, Gemini, Claude conector) | **Desconectar aplicativos** | As conexões OAuth deixam de funcionar na hora. O token do clube **continua valendo** (Kiro, Cursor etc. seguem funcionando). Para voltar, o aplicativo precisa ser conectado de novo (nova autorização). |
+| Cortar tudo e invalidar o token | **Revogar** | O token do clube e todas as conexões OAuth deixam de funcionar. |
+| Trocar a credencial | **Gerar novo token** | O token antigo e todas as conexões OAuth deixam de funcionar. Gere o novo token, atualize Kiro/Cursor e autorize de novo os aplicativos OAuth. |
+
+Transferir o clube, trocar o dono ou excluir a equipe também derruba todas as conexões OAuth automaticamente. Depois de uma revogação, o aplicativo recebe `invalid_grant` ao tentar renovar e precisa ser reconectado (veja "Solução de problemas do OAuth" abaixo).
+
+## 8. Como testar
+
+### Script de teste do OAuth
+
+`scripts/testar-oauth-mcp.mjs` percorre o fluxo OAuth completo **sem navegador**: lê os metadados `.well-known`, registra um cliente, gera o PKCE, abre a página de autorização e confere os cabeçalhos de segurança, envia o consentimento com o token do clube, troca o código, chama `initialize`, `tools/list` e `descrever_dados` com o access token, renova o refresh e confere que o refresh antigo foi invalidado, reutiliza um código e confere a recusa. Usa só o `fetch` nativo (Node 18+) e **nunca imprime** tokens, códigos, verifiers nem segredos.
+
+```powershell
+$env:MCP_TOKEN = "acm_COLE_O_TOKEN_AQUI"
+node scripts/testar-oauth-mcp.mjs --url https://analytics-clubs-view.vercel.app
+```
+
+Opções:
+
+- `--url` (ou `MCP_SITE_URL`): endereço do site (aceita também `.../api/mcp`). `http` só é aceito para `localhost`.
+- `--token` (ou `MCP_TOKEN`): token do clube. Prefira a variável de ambiente.
+- `--testar-revogacao`: cria uma conexão, pede que você clique em **Desconectar aplicativos** (ou gere/revogue o token) no painel, espera o Enter e confere que o access token deu `401` e o refresh deu `invalid_grant`.
+- `--cliente-confidencial`: repete o fluxo com um cliente registrado com segredo (`client_secret_basic`), o caminho do Gemini Enterprise.
+
+Códigos de saída: `0` tudo certo, `1` alguma verificação falhou, `2` uso incorreto. Cada execução cria clientes e conexões de teste no clube e consome até 6 das 20 tentativas de consentimento por IP a cada 10 minutos: depois de testar, clique em **Desconectar aplicativos** no painel e aguarde alguns minutos antes de repetir. O script só funciona depois que a migration 0006 estiver aplicada e o deploy publicado.
+
+Há também testes unitários da lógica pura do OAuth (PKCE, endereços de retorno, expiração, rotação, CSRF etc.), que não usam rede, banco nem segredos: `npm run test:oauth`.
+
+### Script de teste do Bearer
 
 `scripts/testar-mcp.mjs` usa só o `fetch` nativo (Node 18+). Faz o `initialize`, lista as ferramentas, chama `descrever_dados` e `resumo_clube` e imprime um resumo. Nunca imprime o token.
 
@@ -245,17 +386,35 @@ O cabeçalho `Accept` com `application/json` **e** `text/event-stream` é exigid
 |---|---|
 | `401` | Token errado, revogado, substituído, ou clube excluído/transferido. Gere um token novo. Confira o `Bearer ` (com espaço) e que a variável de ambiente foi expandida. |
 | `429` | Mais de 60 requisições no minuto. Aguarde o tempo de `Retry-After`. |
-| `503` | Banco indisponível ou migration 0005 ainda não aplicada (seção 1). |
-| `405` em `GET` | Esperado: o servidor só aceita `POST`. |
+| `503` | Banco indisponível ou migration 0005/0006 ainda não aplicada (seção 1). |
+| `405` em `GET` com `Authorization` | Esperado: o servidor só aceita `POST`. (`GET` sem `Authorization` dá `401` de propósito, para o cliente descobrir o OAuth.) |
 | Card mostra "Recurso ainda não habilitado neste ambiente." | Migration 0005 não aplicada. |
 | Ferramenta responde que a resposta ficou grande ou demorou | Reduza o período (`de`/`ate`) ou use `ultimos_n`. |
 
-## 8. Notas técnicas e limites do que foi verificado
+### Solução de problemas do OAuth
 
-- Implementação: SDK oficial `@modelcontextprotocol/sdk` 1.32.3 (versão fixa) e `zod` 4.6.7, em `src/app/api/mcp/route.ts` e `src/lib/mcp/`. Um servidor e um transporte novos por requisição, sem sessão e sem SSE.
-- `GET` e `DELETE` retornam 405: a especificação permite 405 quando o servidor não oferece stream SSE (GET) e não mantém sessão (DELETE).
+| Sintoma | Causa provável e o que fazer |
+|---|---|
+| ChatGPT mostra "Não foi possível descobrir as configurações do OAuth" | O ChatGPT não leu os metadados. Abra no navegador `https://analytics-clubs-view.vercel.app/.well-known/oauth-protected-resource` e `.../.well-known/oauth-authorization-server`: os dois devem mostrar um JSON. Se der 404 ou 503, o deploy não foi publicado ou a migration 0006 não foi aplicada (seção 1). Confira também que a URL digitada é exatamente `https://analytics-clubs-view.vercel.app/api/mcp` (com `https` e o caminho `/api/mcp`). Se os dois endereços mostrarem JSON e o erro continuar, rode `scripts/testar-oauth-mcp.mjs` e avise quem mantém o projeto: há um plano B para o roteamento de `/.well-known` na Vercel. |
+| Página de autorização mostra "Endereço de retorno não registrado para este aplicativo" (`redirect_uri` recusado) | O aplicativo pediu um endereço de retorno diferente do registrado. Se o cliente foi registrado por você com `curl`, registre de novo com o endereço **exato** que o aplicativo mostra (letra por letra, sem barra a mais). Nos clientes que se registram sozinhos, inicie a conexão de novo. O endereço precisa ser `https`, ou `http://localhost`/`http://127.0.0.1` para aplicativos que rodam no seu computador. |
+| Página mostra "Aplicativo não reconhecido" | O `client_id` não existe mais. Clientes registrados que nunca foram usados são apagados em 24 horas, e os usados somem após 180 dias sem uso. Inicie a conexão de novo ou repita o `curl` de registro. |
+| "Token inválido ou revogado. Confira e tente novamente." na página de autorização | O token colado não existe, foi revogado, foi substituído por outro, ou o clube foi transferido ou excluído. Gere um token novo no painel e cole o novo. A mensagem é a mesma para todos os casos de propósito. Confira também se não copiou espaços ou aspas junto. |
+| "Muitas tentativas. Aguarde alguns minutos." | Limite de 20 tentativas de autorização por IP a cada 10 minutos. Aguarde e tente de novo. |
+| "A página expirou. Tente novamente." | O formulário vale por 15 minutos. Recarregue a página ou reinicie a conexão no aplicativo. |
+| "Recurso ainda não habilitado neste ambiente." na página de autorização | A migration 0006 não foi aplicada (seção 1). |
+| O aplicativo conectou, mas deixou de funcionar (`invalid_grant`) | A conexão foi desconectada ou o token do clube foi revogado, regenerado, ou o clube mudou de dono. Remova e adicione o aplicativo de novo (nova autorização com o token atual). Se o aplicativo perder a resposta da renovação, a conexão também é derrubada por segurança. |
+| `invalid_client` (Gemini Enterprise ou ChatGPT com ID e segredo) | O cliente registrado foi apagado (nunca usado em 24 horas, ou 180 dias sem uso) ou o segredo está errado. Repita o `curl` de registro e atualize ID e segredo no cliente. |
+| `429` no registro (`/oauth/register`) | Limite de registros por hora (por IP e global). Aguarde o tempo de `Retry-After`. |
+| Gemini Enterprise recusa o fluxo | Confirme que **Enable PKCE Support** está marcado e que o endereço de retorno registrado é exatamente `https://vertexaisearch.cloud.google.com/oauth-redirect`. |
+
+## 9. Notas técnicas e limites do que foi verificado
+
+- Implementação: SDK oficial `@modelcontextprotocol/sdk` 1.32.3 (versão fixa) e `zod` 4.6.7, em `src/app/api/mcp/route.ts` e `src/lib/mcp/`. Um servidor e um transporte novos por requisição, sem sessão e sem SSE. O OAuth fica em `src/lib/oauth/` e `src/app/oauth/`, sem biblioteca OAuth externa.
+- `GET` com `Authorization` e `DELETE` retornam 405: a especificação permite 405 quando o servidor não oferece stream SSE (GET) e não mantém sessão (DELETE).
 - O servidor usa o handshake `initialize`. O README do `mcp-remote` cita uma revisão futura do protocolo (2026-07-28) que aposenta esse handshake. Não verifiquei como clientes que falem só essa revisão se comportariam; os clientes de hoje usam `initialize`.
-- A migration `0005_mcp_tokens.sql` nunca é aplicada pelo deploy.
+- As migrations `0005_mcp_tokens.sql` e `0006_mcp_oauth.sql` nunca são aplicadas pelo deploy.
+- Registro de clientes: só o registro dinâmico (RFC 7591). O servidor **não** implementa Client ID Metadata Documents nem `/.well-known/openid-configuration`; se um cliente passar a exigir um deles, será preciso revisar.
+- Não verificado até testar de verdade: o roteamento de `/.well-known/*` na Vercel, qual modo de registro o diálogo do ChatGPT usa, o comportamento do Gemini Enterprise com o parâmetro `iss` e o envio do formulário de autorização em navegador real.
 
 Fontes consultadas ao escrever este documento:
 
@@ -263,5 +422,8 @@ Fontes consultadas ao escrever este documento:
 - Especificação MCP, Authorization (2025-06-18): <https://modelcontextprotocol.io/specification/2025-06-18/basic/authorization>
 - Kiro, configuração de MCP: <https://kiro.dev/docs/mcp/configuration/>
 - Claude, conectores personalizados e cabeçalhos: <https://claude.com/docs/connectors/custom/add-unlisted> e <https://claude.com/docs/connectors/building/authentication>
+- OAuth (consultados em dezembro de 2026): RFC 9728 (metadados do recurso), RFC 8414 (metadados do servidor), RFC 7591 (registro dinâmico), RFC 7636 (PKCE), RFC 8707 (parâmetro `resource`) e RFC 9207 (parâmetro `iss`), em <https://www.rfc-editor.org/>.
+- ChatGPT: <https://developers.openai.com/api/docs/guides/custom-mcp-server> e <https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt>
+- Gemini CLI: <https://github.com/google-gemini/gemini-cli/blob/main/docs/tools/mcp-server.md>; Gemini Enterprise: <https://docs.cloud.google.com/gemini/enterprise/docs/connectors/custom-mcp-server/set-up-custom-mcp-server>; AI Studio (credenciais de agentes): <https://aistudio.google.com/docs/agent-credentials.md>
 - `mcp-remote`: <https://github.com/geelen/mcp-remote>
 - Cursor: fontes secundárias citadas na seção do Cursor (documentação oficial não acessível).

@@ -533,7 +533,7 @@ export function McpTokenCard({ equipeId, status, aplicativos, mcpUrl }: Props) {
           <Guia
             titulo="Gemini"
             passos={[
-              "Gemini CLI: adicione o servidor no settings.json com o endereço abaixo no campo url e rode /mcp auth.",
+              "Gemini CLI: adicione o servidor no settings.json com o endereço abaixo no campo httpUrl e rode /mcp auth.",
               "Na página de autorização do Analytics Clubs que abrir, cole o token do clube e clique em Permitir.",
               "Gemini Enterprise: siga o passo a passo da documentação (docs/mcp.md), que usa um cliente OAuth registrado.",
             ]}
