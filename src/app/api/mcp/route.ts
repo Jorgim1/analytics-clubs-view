@@ -9,9 +9,11 @@ import {
   semCache,
 } from "@/lib/mcp/http";
 import { tratarRequisicaoMcp } from "@/lib/mcp/servidor";
+import { RATE_LIMIT_POR_MINUTO } from "@/lib/mcp/token-core";
 import { validarAccessTokenOauth } from "@/lib/oauth/acesso";
 import { issuerDaRequisicao } from "@/lib/oauth/http";
 import { urlsOauth } from "@/lib/oauth/issuer";
+import { consumirLimite } from "@/lib/oauth/limites";
 import { classificarBearer } from "@/lib/oauth/tokens";
 import {
   consumirCotaMcp,
@@ -41,6 +43,14 @@ function desafio401(headers: Headers): Response {
   return responder401(issuer ? urlsOauth(issuer).metadadosRecurso : undefined);
 }
 
+/** Cota por clube (mesmo limite por minuto dos tokens), para grants sem token. */
+async function cotaDoClube(
+  equipeId: string,
+): Promise<{ permitido: boolean; retryAfterSeg: number }> {
+  const r = await consumirLimite(`mcp:eq:${equipeId}`, RATE_LIMIT_POR_MINUTO, 60);
+  return { permitido: r.permitido, retryAfterSeg: r.retryAfterSeg };
+}
+
 export async function POST(req: Request): Promise<Response> {
   try {
     if (!origemPermitida(req.headers)) return responder403();
@@ -55,7 +65,13 @@ export async function POST(req: Request): Promise<Response> {
         : await validarAccessTokenOauth(cred.token);
     if (!validado) return desafio401(req.headers);
 
-    const cota = await consumirCotaMcp(validado.ctx.equipeId, validado.tokenHash);
+    // Grant OAuth de cliente do clube nao tem token do clube (tokenHash nulo):
+    // a cota e por clube, pelo limitador generico. Falha do limitador lanca
+    // ErroInfraMcp (503): fecha, nunca abre.
+    const cota =
+      validado.tokenHash === null
+        ? await cotaDoClube(validado.ctx.equipeId)
+        : await consumirCotaMcp(validado.ctx.equipeId, validado.tokenHash);
     if (!cota.permitido) {
       // retryAfterSeg = 0: token revogado ou substituido entre a validacao e a cota.
       return cota.retryAfterSeg === 0

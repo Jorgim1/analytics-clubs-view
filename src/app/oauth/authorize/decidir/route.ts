@@ -1,7 +1,7 @@
 import { resolverTokenClubeBruto } from "@/lib/mcp-token";
 import { validarPedidoAutorizacao } from "@/lib/oauth/autorizacao";
 import { STATE_MAXIMO } from "@/lib/oauth/autorizacao-core";
-import { equipeDoCliente } from "@/lib/oauth/clientes";
+import { vinculoDoCliente } from "@/lib/oauth/clientes";
 import { criarCodigo } from "@/lib/oauth/codigos";
 import { decidirConsentimento } from "@/lib/oauth/consentimento";
 import { verificarCsrfDoPedido } from "@/lib/oauth/csrf-servidor";
@@ -113,9 +113,19 @@ export async function POST(req: Request): Promise<Response> {
       },
       resolverToken: async (token) => {
         const r = await resolverTokenClubeBruto(token);
-        return r ? { equipeId: r.ctx.equipeId, tokenHash: r.tokenHash } : null;
+        // O token do clube sempre traz o hash (so o grant de cliente do clube o omite).
+        return r && r.tokenHash
+          ? { equipeId: r.ctx.equipeId, tokenHash: r.tokenHash }
+          : null;
       },
-      equipeDoCliente,
+      vinculoDoCliente,
+      limitarCliente: async (clientId) => {
+        const r = await consumirLimite(`aut:cli:${clientId}`, 30, 600);
+        if (!r.permitido) {
+          console.warn("[oauth] limite de taxa excedido", { chave: "aut:cli" });
+        }
+        return { permitido: r.permitido };
+      },
       criarCodigo: (a) => criarCodigo({ ...a, issuer }),
     });
 

@@ -13,13 +13,14 @@ import { createSupabaseAdminClient } from "@/lib/supabase/server";
 /**
  * Cria o code de autorizacao: uso unico, validade de 5 minutos, so o hash vai
  * ao banco. Ligado a client_id, redirect_uri exata, code_challenge, equipe,
- * geracao do token do clube e recurso (sempre o canonico). Loga so o codigo
- * do erro.
+ * geracao do token do clube (nula no cliente do clube, que autoriza sem token)
+ * e recurso (sempre o canonico). Loga so o codigo do erro.
  */
 export async function criarCodigo(a: {
   pedido: PedidoAutorizacao;
   equipeId: string;
-  tokenHash: string;
+  /** NULL no code de cliente do clube criado no painel (grant preso ao cliente). */
+  tokenHash: string | null;
   issuer: string;
 }): Promise<{ code: string }> {
   const code = gerarCodigo();

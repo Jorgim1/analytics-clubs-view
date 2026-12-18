@@ -108,12 +108,22 @@ export async function listarClientesDoClube(
   if (!UUID_REGEX.test(equipeId)) return CLIENTES_INDISPONIVEIS;
   try {
     const db = createSupabaseAdminClient();
-    const { data, error } = await db
-      .from("oauth_clientes")
-      .select("client_id, client_name, redirect_uris, criado_em, ultimo_uso_em")
-      .eq("equipe_id", equipeId)
-      .order("criado_em", { ascending: false })
-      .limit(50);
+    const colunas = "client_id, client_name, redirect_uris, criado_em, ultimo_uso_em";
+    const consultar = (cols: string) =>
+      db
+        .from("oauth_clientes")
+        .select(cols)
+        .eq("equipe_id", equipeId)
+        .order("criado_em", { ascending: false })
+        .limit(50);
+    // A coluna dono_id_emissao (0008) so serve para saber se a 0008 esta
+    // aplicada (o valor nao e usado nem exposto): sem ela, repete a leitura antiga.
+    let { data, error } = await consultar(`${colunas}, dono_id_emissao`);
+    let semToken = true;
+    if (error && ehColunaAusente(error.code)) {
+      semToken = false;
+      ({ data, error } = await consultar(colunas));
+    }
     if (error) {
       if (!ehTabelaAusente(error.code) && !ehColunaAusente(error.code)) {
         console.error("[oauth] falha ao listar clientes do clube", {
@@ -122,7 +132,10 @@ export async function listarClientesDoClube(
       }
       return CLIENTES_INDISPONIVEIS;
     }
-    return montarClientesPainel((data ?? []) as unknown as LinhaListagem[]);
+    return montarClientesPainel(
+      (data ?? []) as unknown as LinhaListagem[],
+      semToken,
+    );
   } catch (e) {
     console.error("[oauth] falha ao listar clientes do clube", {
       erro: e instanceof Error ? e.name : "desconhecido",

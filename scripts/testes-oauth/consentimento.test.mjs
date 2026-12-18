@@ -20,7 +20,7 @@ const csrfDe = (pedido) => gerarTokenFormulario(CHAVE, pedido, AGORA);
 
 /** Dependencias falsas; `chamadas` registra o que foi usado. */
 function montarDeps(sobrescritas = {}) {
-  const chamadas = { limitar: 0, resolverToken: 0, criarCodigo: 0 };
+  const chamadas = { limitar: 0, limitarCliente: 0, vinculo: 0, resolverToken: 0, criarCodigo: 0 };
   const deps = {
     avaliar: async (params) => avaliarPedido(params, CLIENTE, SITE),
     verificarCsrf: (pedido, token) => verificarTokenFormulario(CHAVE, token, pedido, Date.now()),
@@ -32,7 +32,14 @@ function montarDeps(sobrescritas = {}) {
       chamadas.resolverToken += 1;
       return token === TOKEN_CLUBE ? { equipeId: EQUIPE, tokenHash: HASH } : null;
     },
-    equipeDoCliente: async () => null,
+    vinculoDoCliente: async () => {
+      chamadas.vinculo += 1;
+      return { tipo: "dcr" };
+    },
+    limitarCliente: async () => {
+      chamadas.limitarCliente += 1;
+      return { permitido: true };
+    },
     criarCodigo: async () => {
       chamadas.criarCodigo += 1;
       return { code: "acmk_" + "B".repeat(43) };
@@ -362,16 +369,22 @@ test("o corpo do formulario com state de 4096 caracteres cabe no limite de leitu
 
 const OUTRA_EQUIPE = "22222222-2222-4222-8222-222222222222";
 
-test("cliente do clube X com o token do clube X autoriza", async () => {
-  const { deps, chamadas } = montarDeps({ equipeDoCliente: async (id) => (id === CLIENT_ID ? EQUIPE : null) });
+// ---- vinculo do cliente: com token (DCR e legado) e sem token (clube) ----
+
+const vinculoClube = (equipeId = EQUIPE) => async () => ({ tipo: "clube", equipeId, nomeClube: "Clube" });
+const vinculoLegado = (equipeId) => async () => ({ tipo: "legado", equipeId });
+
+test("legado (0008 ausente): cliente do clube X com o token do clube X autoriza", async () => {
+  const { deps, chamadas } = montarDeps({ vinculoDoCliente: vinculoLegado(EQUIPE) });
   const r = await decidirConsentimento(formulario(), SITE, deps);
   assert.equal(r.tipo, "redirecionar");
   assert.ok(new URL(r.url).searchParams.get("code"));
   assert.equal(chamadas.criarCodigo, 1);
+  assert.equal(chamadas.limitarCliente, 0);
 });
 
-test("cliente do clube X com o token do clube Y volta com erro=token e nao cria code", async () => {
-  const { deps, chamadas } = montarDeps({ equipeDoCliente: async () => OUTRA_EQUIPE });
+test("legado: cliente do clube X com o token do clube Y volta com erro=token e nao cria code", async () => {
+  const { deps, chamadas } = montarDeps({ vinculoDoCliente: vinculoLegado(OUTRA_EQUIPE) });
   const r = await decidirConsentimento(formulario(), SITE, deps);
   assert.equal(r.tipo, "redirecionar");
   assert.equal(new URL(r.url, SITE).searchParams.get("erro"), "token");
@@ -380,15 +393,133 @@ test("cliente do clube X com o token do clube Y volta com erro=token e nao cria 
 });
 
 test("cliente DCR (sem clube) segue autorizando com o token de qualquer clube", async () => {
-  const { deps, chamadas } = montarDeps({ equipeDoCliente: async () => null });
+  const { deps, chamadas } = montarDeps();
   const r = await decidirConsentimento(formulario(), SITE, deps);
   assert.ok(new URL(r.url).searchParams.get("code"));
   assert.equal(chamadas.criarCodigo, 1);
+  assert.equal(chamadas.limitarCliente, 0);
+});
+
+test("cliente DCR continua exigindo token: sem token, token malformado ou desconhecido volta com erro=token", async () => {
+  for (const token of [undefined, "", "abc", "acm_" + "C".repeat(43)]) {
+    const { deps, chamadas } = montarDeps();
+    const r = await decidirConsentimento(formulario({ token }), SITE, deps);
+    assert.equal(new URL(r.url, SITE).searchParams.get("erro"), "token");
+    assert.equal(chamadas.criarCodigo, 0);
+  }
 });
 
 test("falha ao ler o vinculo do cliente volta com erro=indisponivel", async () => {
-  const { deps, chamadas } = montarDeps({ equipeDoCliente: async () => { throw new Error("x"); } });
+  const { deps, chamadas } = montarDeps({ vinculoDoCliente: async () => { throw new Error("x"); } });
   const r = await decidirConsentimento(formulario(), SITE, deps);
   assert.equal(new URL(r.url, SITE).searchParams.get("erro"), "indisponivel");
   assert.equal(chamadas.criarCodigo, 0);
+});
+
+test("cliente do clube autoriza SEM token: code com tokenHash nulo e equipe do cliente, sem consultar o token", async () => {
+  let recebido = null;
+  const { deps, chamadas } = montarDeps({
+    vinculoDoCliente: vinculoClube(),
+    criarCodigo: async (a) => {
+      recebido = a;
+      return { code: "acmk_" + "E".repeat(43) };
+    },
+  });
+  const r = await decidirConsentimento(formulario({ token: undefined }), SITE, deps);
+  assert.equal(r.tipo, "redirecionar");
+  const url = new URL(r.url);
+  assert.equal(url.origin + url.pathname, REDIRECT);
+  assert.equal(url.searchParams.get("code"), "acmk_" + "E".repeat(43));
+  assert.equal(url.searchParams.get("state"), "xyz");
+  assert.equal(url.searchParams.get("iss"), SITE);
+  assert.equal(recebido.tokenHash, null);
+  assert.equal(recebido.equipeId, EQUIPE);
+  assert.equal(recebido.pedido.clientId, CLIENT_ID);
+  assert.equal(chamadas.resolverToken, 0);
+  assert.equal(chamadas.limitarCliente, 1);
+  assert.equal(chamadas.limitar, 1);
+});
+
+test("cliente do clube: o campo token enviado e ignorado (nem lido, nem validado, nem decisivo)", async () => {
+  for (const token of [TOKEN_CLUBE, "lixo", "acm_" + "C".repeat(43)]) {
+    let recebido = null;
+    const { deps, chamadas } = montarDeps({
+      vinculoDoCliente: vinculoClube(),
+      criarCodigo: async (a) => {
+        recebido = a;
+        return { code: "acmk_" + "E".repeat(43) };
+      },
+    });
+    const r = await decidirConsentimento(formulario({ token }), SITE, deps);
+    assert.ok(new URL(r.url).searchParams.get("code"));
+    assert.equal(recebido.tokenHash, null);
+    assert.equal(recebido.equipeId, EQUIPE);
+    assert.equal(chamadas.resolverToken, 0);
+    assert.equal(r.url.includes(token), false);
+  }
+});
+
+test("cliente do clube: o clube do code vem do cliente cadastrado, nunca do pedido nem do token colado", async () => {
+  // Um token de OUTRO clube no formulario nao muda o clube do grant.
+  let recebido = null;
+  const { deps } = montarDeps({
+    vinculoDoCliente: vinculoClube(OUTRA_EQUIPE),
+    resolverToken: async () => ({ equipeId: EQUIPE, tokenHash: HASH }),
+    criarCodigo: async (a) => {
+      recebido = a;
+      return { code: "acmk_" + "E".repeat(43) };
+    },
+  });
+  await decidirConsentimento(formulario(), SITE, deps);
+  assert.equal(recebido.equipeId, OUTRA_EQUIPE);
+  assert.equal(recebido.tokenHash, null);
+});
+
+test("cliente do clube indisponivel (clube excluido ou dono mudou): solicitacao invalida, sem code e sem cair no fluxo com token", async () => {
+  const { deps, chamadas } = montarDeps({ vinculoDoCliente: async () => ({ tipo: "clube_indisponivel" }) });
+  const r = await decidirConsentimento(formulario(), SITE, deps);
+  assert.deepEqual(r, { tipo: "invalida" });
+  assert.equal(chamadas.criarCodigo, 0);
+  assert.equal(chamadas.resolverToken, 0);
+});
+
+test("cliente do clube: limite por cliente estourado volta com erro=limite e nao cria code", async () => {
+  const { deps, chamadas } = montarDeps({
+    vinculoDoCliente: vinculoClube(),
+    limitarCliente: async () => ({ permitido: false }),
+  });
+  const r = await decidirConsentimento(formulario(), SITE, deps);
+  assert.equal(new URL(r.url, SITE).searchParams.get("erro"), "limite");
+  assert.equal(chamadas.criarCodigo, 0);
+});
+
+test("cliente do clube: limite por IP estourado nao consulta o vinculo nem cria code", async () => {
+  const { deps, chamadas } = montarDeps({
+    vinculoDoCliente: vinculoClube(),
+    limitar: async () => ({ permitido: false }),
+  });
+  const r = await decidirConsentimento(formulario(), SITE, deps);
+  assert.equal(new URL(r.url, SITE).searchParams.get("erro"), "limite");
+  assert.equal(chamadas.vinculo, 0);
+  assert.equal(chamadas.criarCodigo, 0);
+});
+
+test("cliente do clube: falha do limitador por cliente ou da gravacao volta com erro=indisponivel", async () => {
+  for (const falha of [
+    { limitarCliente: async () => { throw new Error("x"); } },
+    { criarCodigo: async () => { throw new Error("x"); } },
+  ]) {
+    const { deps } = montarDeps({ vinculoDoCliente: vinculoClube(), ...falha });
+    const r = await decidirConsentimento(formulario(), SITE, deps);
+    assert.equal(new URL(r.url, SITE).searchParams.get("erro"), "indisponivel");
+  }
+});
+
+test("cliente do clube: CSRF invalido e Cancelar nao consultam vinculo, limite nem criam code", async () => {
+  for (const campos of [formulario({ csrf: "1.2.3" }), formulario({ acao: "cancelar", token: "" })]) {
+    const { deps, chamadas } = montarDeps({ vinculoDoCliente: vinculoClube() });
+    const r = await decidirConsentimento(campos, SITE, deps);
+    assert.equal(r.tipo, "redirecionar");
+    assert.equal(chamadas.vinculo + chamadas.limitar + chamadas.limitarCliente + chamadas.criarCodigo, 0);
+  }
 });

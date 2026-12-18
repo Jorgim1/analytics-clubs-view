@@ -22,8 +22,13 @@ const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * Revoga todos os grants OAuth da equipe (funcao SQL `oauth_revogar_equipe`).
- * Idempotente. Migration 0006 ausente: no-op com `ok: true` (nao ha grants).
+ * Revoga os grants OAuth da equipe PRESOS AO TOKEN do clube (funcao SQL
+ * `oauth_revogar_equipe`): clientes DCR e, antes da 0008, clientes do clube. Com
+ * a 0008, os grants sem token (clientes criados no painel) NAO sao tocados:
+ * gerar outro token ou revogar o token nao os derruba; saem quando o cliente e
+ * removido ou o clube muda de dono, e excluido ou transferido (ver
+ * `apagarClientesOauthDaEquipe`). Idempotente. Migration 0006 ausente: no-op
+ * com `ok: true` (nao ha grants).
  */
 export async function revogarGrantsOauthDaEquipe(
   equipeId: string,
@@ -97,6 +102,9 @@ export async function listarAplicativosOauth(
       .from("oauth_tokens")
       .select("client_id, conectado_em")
       .eq("equipe_id", equipeId)
+      // So os grants presos ao token (o "Desconectar aplicativos" os derruba);
+      // as conexoes do painel (token_hash nulo) saem pelo "Remover" do cliente.
+      .not("token_hash", "is", null)
       .is("revogado_em", null)
       .is("refresh_usado_em", null)
       .gt("refresh_expira_em", new Date().toISOString())

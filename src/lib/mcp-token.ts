@@ -197,8 +197,9 @@ export async function emitirTokenMcp(
     };
   }
 
-  // Token novo: os acessos OAuth da geracao anterior deixam de valer. A
-  // validacao em tempo de requisicao ja os derruba; a cascata os remove do painel.
+  // Token novo: os acessos OAuth presos a geracao anterior (clientes DCR) deixam
+  // de valer. A validacao em tempo de requisicao ja os derruba; a cascata os
+  // remove do painel. As conexoes de clientes do clube (sem token) nao sao afetadas.
   await revogarGrantsOauthDaEquipe(equipeId);
 
   return {
@@ -237,9 +238,10 @@ async function revogar(
     console.error("[mcp] falha ao revogar token", { codigo: error.code });
     return { ok: false };
   }
-  // Cascata: derruba tambem os grants OAuth da equipe (sempre, idempotente).
-  // Falha da cascata nao muda o resultado: a validacao em requisicao ja nega
-  // os grants quando o token do clube deixa de valer.
+  // Cascata: derruba tambem os grants OAuth presos ao token (sempre,
+  // idempotente); os de clientes do clube (sem token) permanecem. Falha da
+  // cascata nao muda o resultado: a validacao em requisicao ja nega os grants
+  // quando o token do clube deixa de valer.
   await revogarGrantsOauthDaEquipe(equipeId);
   return { ok: true, revogou: (data ?? []).length > 0 };
 }
@@ -269,8 +271,11 @@ export async function revogarTokenMcpAoMudarDono(
 
 export type TokenValidado = {
   ctx: ContextoMcp;
-  /** Hash validado; so a rota o usa (para a cota). Nao entra no ctx. */
-  tokenHash: string;
+  /**
+   * Hash validado; so a rota o usa (para a cota). Nao entra no ctx. `null` no
+   * grant OAuth de cliente do clube (sem token): a cota e por clube.
+   */
+  tokenHash: string | null;
 };
 
 /**

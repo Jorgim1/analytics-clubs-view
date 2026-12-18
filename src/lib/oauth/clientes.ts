@@ -3,6 +3,11 @@ import { ErroInfraMcp } from "@/lib/mcp-token";
 import { ehColunaAusente, ehTabelaAusente } from "@/lib/oauth/banco";
 import type { ClienteLido } from "@/lib/oauth/autorizacao-core";
 import { prepararCliente } from "@/lib/oauth/preparar-cliente";
+import {
+  classificarVinculo,
+  type LinhaVinculo,
+  type VinculoCliente,
+} from "@/lib/oauth/vinculo-core";
 import type { ClienteNormalizado } from "@/lib/oauth/registro-cliente";
 import { CLIENT_ID_REGEX } from "@/lib/oauth/tokens";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
@@ -63,24 +68,45 @@ export async function lerCliente(
 }
 
 /**
- * Clube dono do cliente (criado no painel), ou null para cliente DCR, cliente
- * inexistente ou migration 0007 ainda nao aplicada (coluna ausente: nao ha
- * clientes do clube).
+ * Como o cliente se liga a um clube (ver `VinculoCliente`). O clube vem sempre
+ * do cliente cadastrado, nunca de parametro do pedido. Degradacao: sem a
+ * migration 0007 (coluna equipe_id ausente) ou cliente inexistente: `dcr`; sem
+ * a 0008 (coluna dono_id_emissao ausente) um cliente do clube vira `legado`
+ * (fluxo antigo, com token). Outra falha do banco lanca ErroInfraMcp.
  */
-export async function equipeDoCliente(clientId: string): Promise<string | null> {
-  if (!CLIENT_ID_REGEX.test(clientId)) return null;
+export async function vinculoDoCliente(clientId: string): Promise<VinculoCliente> {
+  if (!CLIENT_ID_REGEX.test(clientId)) return { tipo: "dcr" };
   const db = createSupabaseAdminClient();
   const { data, error } = await db
+    .from("oauth_clientes")
+    .select(
+      // `!equipe_id` desambigua o embed (oauth_codigos e oauth_tokens ligam
+      // clientes e equipes, o que o PostgREST pode tratar como relacao N:N).
+      "equipe_id, dono_id_emissao, equipes!equipe_id(club_id, nome_oficial, nome_cadastro, excluida, dono_id)",
+    )
+    .eq("client_id", clientId)
+    .maybeSingle();
+  if (!error) return classificarVinculo(data as unknown as LinhaVinculo | null);
+
+  // Coluna ausente (0008 ou 0007 nao aplicada) ou embed nao resolvido: le so
+  // equipe_id. Cai sempre no fluxo COM token (`legado` ou `dcr`), nunca no sem
+  // token; se o banco estiver fora, esta leitura tambem falha e lanca.
+  if (!ehColunaAusente(error.code)) {
+    console.error("[oauth] leitura completa do vinculo falhou; usando a leitura simples", {
+      codigo: error.code,
+    });
+  }
+  const antigo = await db
     .from("oauth_clientes")
     .select("equipe_id")
     .eq("client_id", clientId)
     .maybeSingle();
-  if (error) {
-    if (ehColunaAusente(error.code)) return null;
-    falhaInfra("leitura do clube do cliente", error.code);
+  if (antigo.error) {
+    if (ehColunaAusente(antigo.error.code)) return { tipo: "dcr" };
+    falhaInfra("leitura do clube do cliente", antigo.error.code);
   }
-  const equipeId = (data as { equipe_id?: string | null } | null)?.equipe_id;
-  return equipeId ?? null;
+  const equipeId = (antigo.data as { equipe_id?: string | null } | null)?.equipe_id;
+  return equipeId ? { tipo: "legado", equipeId } : { tipo: "dcr" };
 }
 
 /**

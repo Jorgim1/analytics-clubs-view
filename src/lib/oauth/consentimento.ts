@@ -6,6 +6,7 @@ import {
 } from "@/lib/oauth/autorizacao-core";
 import { montarUrlRedirect } from "@/lib/oauth/redirect-uri";
 import { TOKEN_REGEX } from "@/lib/mcp/token-core";
+import type { VinculoCliente } from "@/lib/oauth/vinculo-core";
 
 /**
  * Sequencia do POST de consentimento (design 6.4, passos 2 a 9), pura: as
@@ -13,7 +14,8 @@ import { TOKEN_REGEX } from "@/lib/mcp/token-core";
  * sem banco. A origem (passo 1) e o corpo ficam na rota.
  *
  * O token do clube colado existe so como variavel local aqui e na dependencia
- * `resolverToken`: nunca vai para URL, resposta nem log.
+ * `resolverToken`: nunca vai para URL, resposta nem log. Cliente criado no
+ * painel (vinculo `clube`) autoriza sem token; os demais seguem exigindo o token.
  */
 export type DepsConsentimento = {
   /** Le o cliente no banco e avalia o pedido (pode lancar em falha do banco). */
@@ -28,14 +30,17 @@ export type DepsConsentimento = {
     token: string,
   ): Promise<{ equipeId: string; tokenHash: string } | null>;
   /**
-   * Clube dono do cliente (criado no painel) ou null (cliente DCR, global).
-   * Pode lancar em falha do banco.
+   * Como o cliente se liga a um clube (DCR, clube, indisponivel ou legado).
+   * Escolhe a variante com ou sem token. Pode lancar em falha do banco.
    */
-  equipeDoCliente(clientId: string): Promise<string | null>;
+  vinculoDoCliente(clientId: string): Promise<VinculoCliente>;
+  /** Limite por cliente (30 por 10 min), so na variante sem token. */
+  limitarCliente(clientId: string): Promise<{ permitido: boolean }>;
   criarCodigo(a: {
     pedido: PedidoAutorizacao;
     equipeId: string;
-    tokenHash: string;
+    /** null: cliente do clube autorizando sem token (grant preso ao cliente). */
+    tokenHash: string | null;
   }): Promise<{ code: string }>;
 };
 
@@ -112,16 +117,47 @@ export async function decidirConsentimento(
     const limite = await deps.limitar();
     if (!limite.permitido) return voltar("limite");
 
-    // Passos 6 e 7: token do clube colado (mensagem unica para qualquer falha).
+    // A variante vem SEMPRE do vinculo do cliente cadastrado, nunca de campo
+    // do formulario (o campo `token` e ignorado na variante sem token).
+    const vinculo = await deps.vinculoDoCliente(pedido.clientId);
+    const redirecionarComCodigo = (code: string): SaidaDecisao => ({
+      tipo: "redirecionar",
+      url: montarUrlRedirect(pedido.redirectUri, {
+        code,
+        state: pedido.state ?? undefined,
+        iss: issuer,
+      }),
+    });
+
+    if (vinculo.tipo === "clube_indisponivel") return { tipo: "invalida" };
+
+    if (vinculo.tipo === "clube") {
+      // Cliente do clube: sem token. A chave do cliente e exigida na troca do
+      // code (`/oauth/token`). Esta variante abre uma escrita anonima, por isso
+      // o limite por cliente alem do limite por IP.
+      const porCliente = await deps.limitarCliente(pedido.clientId);
+      if (!porCliente.permitido) return voltar("limite");
+      const { code } = await deps.criarCodigo({
+        pedido,
+        equipeId: vinculo.equipeId,
+        tokenHash: null,
+      });
+      return redirecionarComCodigo(code);
+    }
+
+    // Passos 6 e 7 (DCR e legado): token do clube colado (mensagem unica para
+    // qualquer falha).
     const token = (campos.get("token") ?? "").trim();
     if (!TOKEN_REGEX.test(token)) return voltar("token");
     const resolvido = await deps.resolverToken(token);
     if (!resolvido) return voltar("token");
 
-    // Cliente criado no painel: so autoriza com o token do clube a que esta
-    // ligado (mesma mensagem generica de token invalido). Cliente DCR e global.
-    const vinculo = await deps.equipeDoCliente(pedido.clientId);
-    if (vinculo !== null && vinculo !== resolvido.equipeId) return voltar("token");
+    // Cliente do clube sem a 0008 (legado): so autoriza com o token do clube a
+    // que esta ligado (mesma mensagem generica de token invalido). Cliente DCR
+    // e global.
+    if (vinculo.tipo === "legado" && vinculo.equipeId !== resolvido.equipeId) {
+      return voltar("token");
+    }
 
     // Passos 8 e 9: code de uso unico e redirect ao cliente.
     const { code } = await deps.criarCodigo({
@@ -129,14 +165,7 @@ export async function decidirConsentimento(
       equipeId: resolvido.equipeId,
       tokenHash: resolvido.tokenHash,
     });
-    return {
-      tipo: "redirecionar",
-      url: montarUrlRedirect(pedido.redirectUri, {
-        code,
-        state: pedido.state ?? undefined,
-        iss: issuer,
-      }),
-    };
+    return redirecionarComCodigo(code);
   } catch {
     // Falha de infraestrutura (banco, limitador): as dependencias ja logaram
     // so o codigo do erro. Fecha com a mensagem de indisponibilidade.

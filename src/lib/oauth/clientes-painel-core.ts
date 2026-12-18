@@ -105,12 +105,18 @@ export type ClientesOauthPainel = {
   disponivel: boolean;
   itens: ClienteOauthItem[];
   limite: number;
+  /**
+   * true quando a migration 0008 esta aplicada: as conexoes do painel autorizam
+   * sem token. false: o fluxo antigo (colar o token) continua valendo.
+   */
+  semToken: boolean;
 };
 
 export const CLIENTES_INDISPONIVEIS: ClientesOauthPainel = {
   disponivel: false,
   itens: [],
   limite: LIMITE_CLIENTES_POR_CLUBE,
+  semToken: false,
 };
 
 /**
@@ -119,6 +125,7 @@ export const CLIENTES_INDISPONIVEIS: ClientesOauthPainel = {
  */
 export function montarClientesPainel(
   linhas: readonly LinhaListagem[],
+  semToken = false,
 ): ClientesOauthPainel {
   const itens = linhas.map((l) => ({
     clientId: l.client_id,
@@ -128,5 +135,5 @@ export function montarClientesPainel(
     criadoEm: l.criado_em,
     ultimoUsoEm: l.ultimo_uso_em ?? null,
   }));
-  return { disponivel: true, itens, limite: LIMITE_CLIENTES_POR_CLUBE };
+  return { disponivel: true, itens, limite: LIMITE_CLIENTES_POR_CLUBE, semToken };
 }
