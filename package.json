@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "test:oauth": "node --import ./scripts/testes-oauth/registrar.mjs --test \"scripts/testes-oauth/*.test.mjs\""
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.3",

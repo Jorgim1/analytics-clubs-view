@@ -15,6 +15,7 @@ supabase/
     0003_rls_policies.sql        # policies RLS + view publica (HT008)
     0004_escudo.sql              # escudo do clube (coluna, view publica e bucket)
     0005_mcp_tokens.sql          # tokens do acesso por IA (MCP), sem policies
+    0006_mcp_oauth.sql           # OAuth 2.1 do MCP (clientes, codigos, tokens, limites), sem policies
 ```
 
 ## Como aplicar
@@ -34,8 +35,11 @@ supabase/
 
 Cole o conteudo de cada arquivo de `migrations/` na ordem:
 `0001_initial_schema.sql`, `0002_auth_perfis.sql`, `0003_rls_policies.sql`,
-`0004_escudo.sql` e `0005_mcp_tokens.sql`. As migracoes sao idempotentes: rodar de
-novo um arquivo ja aplicado e seguro (a 0005 nao altera nenhuma tabela existente).
+`0004_escudo.sql`, `0005_mcp_tokens.sql` e `0006_mcp_oauth.sql`. As migracoes sao
+idempotentes: rodar de novo um arquivo ja aplicado e seguro (a 0005 e a 0006 nao
+alteram nenhuma tabela existente). A 0006 precisa estar aplicada antes do deploy que
+ativa o OAuth do MCP; sem ela o acesso por token do clube continua funcionando e as
+rotas OAuth respondem 503.
 
 ## Autenticacao e perfis (migracao 0002)
 
@@ -87,3 +91,8 @@ Com a chave `anon` (visitante) e um usuario dono autenticado, verifique:
 | `transferencias` | Passagem de equipe entre donos |
 | `snapshot_clube` | Snapshot diario (skill rating, divisao) |
 | `snapshot_ranking` | Snapshot diario do top 100 (temporada/historico) |
+| `mcp_tokens` | Token do acesso por IA (MCP) de cada clube; so o hash SHA-256 (0005) |
+| `oauth_clientes` | Clientes OAuth registrados por DCR; segredo so como hash (0006) |
+| `oauth_codigos` | Codigos de autorizacao OAuth (5 min, uso unico, so o hash) (0006) |
+| `oauth_tokens` | Access/refresh tokens OAuth do MCP (so hashes), com familia de rotacao e geracao do token do clube (0006) |
+| `oauth_limites` | Contadores de limite de taxa dos endpoints OAuth (0006) |
