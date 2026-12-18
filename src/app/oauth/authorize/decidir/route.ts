@@ -16,9 +16,10 @@ import { chaveIp, extrairIp } from "@/lib/oauth/ip";
 import { consumirLimite } from "@/lib/oauth/limites";
 
 /**
- * Envio do formulario de consentimento (POST). O token do clube colado so
- * trafega aqui, por POST: nunca e logado, nunca vai para URL nem para o HTML
- * de resposta. Sem CORS (so o proprio formulario da pagina pode enviar).
+ * Envio do formulario de consentimento (POST). A variante (com ou sem token)
+ * vem do vinculo do cliente cadastrado, nunca do formulario. O token do clube
+ * colado (so nos clientes sem clube) trafega aqui, por POST: nunca e logado,
+ * nunca vai para URL nem para o HTML de resposta. Sem CORS (so o proprio formulario da pagina pode enviar).
  * Todo log leva so o codigo do erro ou texto fixo.
  */
 export const dynamic = "force-dynamic";

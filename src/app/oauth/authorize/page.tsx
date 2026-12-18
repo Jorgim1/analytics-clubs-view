@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { Button, Card, CardContent, CardHeader, CardTitle } from "@/components/ui";
 import { validarPedidoComCliente } from "@/lib/oauth/autorizacao";
+import { vinculoDoCliente } from "@/lib/oauth/clientes";
 import { gerarCsrfDoPedido } from "@/lib/oauth/csrf-servidor";
 import { issuerDaRequisicao } from "@/lib/oauth/http";
 import {
@@ -14,10 +15,13 @@ import {
   hostReconhecido,
   montarUrlRedirect,
 } from "@/lib/oauth/redirect-uri";
+import { variantePagina, type VariantePagina } from "@/lib/oauth/vinculo-core";
 
 /**
- * Pagina de consentimento OAuth: o manager cola o token do clube e permite (ou
- * cancela). Os cabecalhos de seguranca (no-store, X-Frame-Options, frame-ancestors,
+ * Pagina de consentimento OAuth. Cliente criado no painel do clube: mostra o
+ * clube e o aplicativo e so pede Permitir ou Cancelar (a chave do cliente e
+ * exigida na troca do code). Demais clientes: o manager cola o token do clube.
+ * Os cabecalhos de seguranca (no-store, X-Frame-Options, frame-ancestors,
  * Referrer-Policy) vem de `next.config.mjs`. Erros de client_id/redirect_uri
  * NUNCA redirecionam; os demais voltam ao cliente com `error`, `state` e `iss`.
  */
@@ -126,6 +130,21 @@ export default async function AutorizarPage({
     return <PaginaErro causa="Recurso ainda não habilitado neste ambiente." />;
   }
 
+  // A variante vem so do vinculo do cliente cadastrado (nunca de parametro do
+  // pedido). Falha do banco: mesma pagina de recurso indisponivel.
+  let variante: VariantePagina;
+  try {
+    variante = variantePagina(await vinculoDoCliente(pedido.clientId));
+  } catch {
+    return <PaginaErro causa="Recurso ainda não habilitado neste ambiente." />;
+  }
+  if (variante.tipo === "indisponivel") {
+    return (
+      <PaginaErro causa="Esta conexão não está mais disponível. Gere outra no painel do clube." />
+    );
+  }
+  const semToken = variante.tipo === "sem_token";
+
   const codigoErro = valorUnico(searchParams.erro);
   const mensagemErro = codigoErro ? MENSAGENS_ERRO[codigoErro] : undefined;
   const host = hostDoRedirect(pedido.redirectUri);
@@ -140,10 +159,23 @@ export default async function AutorizarPage({
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           <div className="flex flex-col gap-1 text-sm">
-            <p className="text-muted">
-              Aplicativo (nome informado por ele):{" "}
-              <strong className="text-brand-2">{cliente.nome}</strong>
-            </p>
+            {variante.tipo === "sem_token" ? (
+              <>
+                <p className="text-muted">
+                  Clube:{" "}
+                  <strong className="text-brand-2">{variante.nomeClube}</strong>
+                </p>
+                <p className="text-muted">
+                  Aplicativo:{" "}
+                  <strong className="text-brand-2">{cliente.nome}</strong>
+                </p>
+              </>
+            ) : (
+              <p className="text-muted">
+                Aplicativo (nome informado por ele):{" "}
+                <strong className="text-brand-2">{cliente.nome}</strong>
+              </p>
+            )}
             <p className="text-muted">
               Volta para o endereço:{" "}
               <strong className="break-all text-brand-2">{host}</strong>
@@ -158,7 +190,7 @@ export default async function AutorizarPage({
               Este aplicativo recebe a resposta no seu próprio computador
               (endereço local). Continue só se foi você quem iniciou a conexão.
             </p>
-          ) : !conhecido ? (
+          ) : !semToken && !conhecido ? (
             <p
               role="note"
               className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-300"
@@ -196,24 +228,28 @@ export default async function AutorizarPage({
             <input type="hidden" name="resource" value={pedido.recurso ?? ""} />
             <input type="hidden" name="csrf" value={csrf} />
 
-            <label className="flex flex-col gap-1 text-sm text-muted">
-              Token do clube (começa com acm_)
-              <input
-                type="password"
-                name="token"
-                required
-                autoComplete="off"
-                spellCheck={false}
-                autoCapitalize="off"
-                autoCorrect="off"
-                maxLength={64}
-                className="rounded-md surface-2 border border-app px-3 py-2 text-brand-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-3"
-              />
-            </label>
-            <p className="text-xs text-muted">
-              Gere o token em &ldquo;Acesso por IA (MCP)&rdquo; no painel do
-              clube e cole aqui. O token não é guardado nesta página.
-            </p>
+            {semToken ? null : (
+              <>
+                <label className="flex flex-col gap-1 text-sm text-muted">
+                  Token do clube (começa com acm_)
+                  <input
+                    type="password"
+                    name="token"
+                    required
+                    autoComplete="off"
+                    spellCheck={false}
+                    autoCapitalize="off"
+                    autoCorrect="off"
+                    maxLength={64}
+                    className="rounded-md surface-2 border border-app px-3 py-2 text-brand-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-3"
+                  />
+                </label>
+                <p className="text-xs text-muted">
+                  Gere o token em &ldquo;Acesso por IA (MCP)&rdquo; no painel
+                  do clube e cole aqui. O token não é guardado nesta página.
+                </p>
+              </>
+            )}
 
             <div className="flex flex-wrap gap-2">
               <Button type="submit" name="acao" value="permitir" variant="primary">

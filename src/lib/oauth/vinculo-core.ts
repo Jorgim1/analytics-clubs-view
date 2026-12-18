@@ -26,6 +26,33 @@ export type LinhaVinculo = {
   equipes: EquipeDoGrant | EquipeDoGrant[] | null;
 };
 
+/**
+ * Variante da pagina de autorizacao (pura, para teste sem renderizar):
+ * - `sem_token`: cliente do clube ativo; mostra o nome do clube e nao pede token.
+ * - `com_token`: DCR e legado; a pagina de sempre (cola o token do clube).
+ * - `indisponivel`: cliente do clube com clube excluido ou dono divergente.
+ * Decidida so pelo vinculo lido do cliente cadastrado, nunca por parametro do pedido.
+ */
+export type VariantePagina =
+  | { tipo: "sem_token"; nomeClube: string }
+  | { tipo: "com_token" }
+  | { tipo: "indisponivel" };
+
+export const NOME_CLUBE_PADRAO = "Seu clube";
+
+export function variantePagina(vinculo: VinculoCliente): VariantePagina {
+  switch (vinculo.tipo) {
+    case "clube":
+      return {
+        tipo: "sem_token",
+        nomeClube: vinculo.nomeClube.trim() || NOME_CLUBE_PADRAO,
+      };
+    case "clube_indisponivel":
+      return { tipo: "indisponivel" };
+    default:
+      return { tipo: "com_token" };
+  }
+}
 /** Classifica o cliente. O `equipeId` devolvido vem sempre da linha do cliente. */
 export function classificarVinculo(
   linha: LinhaVinculo | null | undefined,
