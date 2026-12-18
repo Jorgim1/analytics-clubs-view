@@ -32,6 +32,7 @@ function montarDeps(sobrescritas = {}) {
       chamadas.resolverToken += 1;
       return token === TOKEN_CLUBE ? { equipeId: EQUIPE, tokenHash: HASH } : null;
     },
+    equipeDoCliente: async () => null,
     criarCodigo: async () => {
       chamadas.criarCodigo += 1;
       return { code: "acmk_" + "B".repeat(43) };
@@ -357,4 +358,37 @@ test("o corpo do formulario com state de 4096 caracteres cabe no limite de leitu
   }
   // Com state ASCII (o caso real) o corpo fica abaixo de 16 KB.
   assert.ok(Buffer.byteLength(formularioComState(stateDe(4096, true).replace(/[^\x20-\x7e]/g, "%"), "permitir").corpo) < 16384);
+});
+
+const OUTRA_EQUIPE = "22222222-2222-4222-8222-222222222222";
+
+test("cliente do clube X com o token do clube X autoriza", async () => {
+  const { deps, chamadas } = montarDeps({ equipeDoCliente: async (id) => (id === CLIENT_ID ? EQUIPE : null) });
+  const r = await decidirConsentimento(formulario(), SITE, deps);
+  assert.equal(r.tipo, "redirecionar");
+  assert.ok(new URL(r.url).searchParams.get("code"));
+  assert.equal(chamadas.criarCodigo, 1);
+});
+
+test("cliente do clube X com o token do clube Y volta com erro=token e nao cria code", async () => {
+  const { deps, chamadas } = montarDeps({ equipeDoCliente: async () => OUTRA_EQUIPE });
+  const r = await decidirConsentimento(formulario(), SITE, deps);
+  assert.equal(r.tipo, "redirecionar");
+  assert.equal(new URL(r.url, SITE).searchParams.get("erro"), "token");
+  assert.equal(new URL(r.url, SITE).searchParams.get("code"), null);
+  assert.equal(chamadas.criarCodigo, 0);
+});
+
+test("cliente DCR (sem clube) segue autorizando com o token de qualquer clube", async () => {
+  const { deps, chamadas } = montarDeps({ equipeDoCliente: async () => null });
+  const r = await decidirConsentimento(formulario(), SITE, deps);
+  assert.ok(new URL(r.url).searchParams.get("code"));
+  assert.equal(chamadas.criarCodigo, 1);
+});
+
+test("falha ao ler o vinculo do cliente volta com erro=indisponivel", async () => {
+  const { deps, chamadas } = montarDeps({ equipeDoCliente: async () => { throw new Error("x"); } });
+  const r = await decidirConsentimento(formulario(), SITE, deps);
+  assert.equal(new URL(r.url, SITE).searchParams.get("erro"), "indisponivel");
+  assert.equal(chamadas.criarCodigo, 0);
 });

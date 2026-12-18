@@ -85,6 +85,11 @@ function criarArmazenamento() {
     });
     return c.valor;
   };
+  /** Equivalente ao delete de oauth_clientes: as FKs on delete cascade apagam codigos e tokens. */
+  s.apagarCliente = (clientId) => {
+    for (const [hash, c] of s.codigos) if (c.clientId === clientId) s.codigos.delete(hash);
+    s.tokens = s.tokens.filter((t) => t.clientId !== clientId);
+  };
   s.accessValido = (accessBruto) => {
     const t = s.tokens.find((x) => x.accessHash === hashSegredo(accessBruto));
     return !!t && !t.revogadoEm && !t.refreshUsadoEm && Date.parse(t.accessExpiraEm) > s.agora && geracaoValida(t.equipeId, t.tokenHash);
@@ -244,4 +249,23 @@ test("access expirado nao vale; um erro nunca devolve tokens", async () => {
   assert.equal(s.accessValido(inicial.access_token), false);
   const r = await troca(s, gerarCodigo().valor);
   assert.equal(r.resposta, undefined);
+});
+
+test("cliente removido (cascata): o access deixa de valer, o refresh e o code falham", async () => {
+  const s = criarArmazenamento();
+  const inicial = (await troca(s, s.criarCodigo())).resposta;
+  const codePendente = s.criarCodigo();
+  assert.equal(s.accessValido(inicial.access_token), true);
+  s.apagarCliente(CLIENTE);
+  assert.equal(s.accessValido(inicial.access_token), false);
+  invalidGrant(await renovarTokens({ clientId: CLIENTE, refreshToken: inicial.refresh_token }, s.arm, s.agora));
+  invalidGrant(await troca(s, codePendente));
+  assert.equal(s.tokens.length, 0);
+});
+
+test("remover um cliente nao derruba os tokens de outro cliente", async () => {
+  const s = criarArmazenamento();
+  const inicial = (await troca(s, s.criarCodigo())).resposta;
+  s.apagarCliente(OUTRO_CLIENTE);
+  assert.equal(s.accessValido(inicial.access_token), true);
 });

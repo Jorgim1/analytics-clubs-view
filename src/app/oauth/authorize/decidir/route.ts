@@ -1,6 +1,7 @@
 import { resolverTokenClubeBruto } from "@/lib/mcp-token";
 import { validarPedidoAutorizacao } from "@/lib/oauth/autorizacao";
 import { STATE_MAXIMO } from "@/lib/oauth/autorizacao-core";
+import { equipeDoCliente } from "@/lib/oauth/clientes";
 import { criarCodigo } from "@/lib/oauth/codigos";
 import { decidirConsentimento } from "@/lib/oauth/consentimento";
 import { verificarCsrfDoPedido } from "@/lib/oauth/csrf-servidor";
@@ -114,6 +115,7 @@ export async function POST(req: Request): Promise<Response> {
         const r = await resolverTokenClubeBruto(token);
         return r ? { equipeId: r.ctx.equipeId, tokenHash: r.tokenHash } : null;
       },
+      equipeDoCliente,
       criarCodigo: (a) => criarCodigo({ ...a, issuer }),
     });
 

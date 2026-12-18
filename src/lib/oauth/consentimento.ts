@@ -27,6 +27,11 @@ export type DepsConsentimento = {
   resolverToken(
     token: string,
   ): Promise<{ equipeId: string; tokenHash: string } | null>;
+  /**
+   * Clube dono do cliente (criado no painel) ou null (cliente DCR, global).
+   * Pode lancar em falha do banco.
+   */
+  equipeDoCliente(clientId: string): Promise<string | null>;
   criarCodigo(a: {
     pedido: PedidoAutorizacao;
     equipeId: string;
@@ -112,6 +117,11 @@ export async function decidirConsentimento(
     if (!TOKEN_REGEX.test(token)) return voltar("token");
     const resolvido = await deps.resolverToken(token);
     if (!resolvido) return voltar("token");
+
+    // Cliente criado no painel: so autoriza com o token do clube a que esta
+    // ligado (mesma mensagem generica de token invalido). Cliente DCR e global.
+    const vinculo = await deps.equipeDoCliente(pedido.clientId);
+    if (vinculo !== null && vinculo !== resolvido.equipeId) return voltar("token");
 
     // Passos 8 e 9: code de uso unico e redirect ao cliente.
     const { code } = await deps.criarCodigo({

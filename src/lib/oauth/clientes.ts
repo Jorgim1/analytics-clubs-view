@@ -1,18 +1,16 @@
 import "server-only";
 import { ErroInfraMcp } from "@/lib/mcp-token";
-import { ehTabelaAusente } from "@/lib/oauth/banco";
+import { ehColunaAusente, ehTabelaAusente } from "@/lib/oauth/banco";
 import type { ClienteLido } from "@/lib/oauth/autorizacao-core";
+import { prepararCliente } from "@/lib/oauth/preparar-cliente";
 import type { ClienteNormalizado } from "@/lib/oauth/registro-cliente";
-import {
-  CLIENT_ID_REGEX,
-  gerarClientId,
-  gerarClientSecret,
-} from "@/lib/oauth/tokens";
+import { CLIENT_ID_REGEX } from "@/lib/oauth/tokens";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
 
 /**
- * Clientes OAuth registrados por DCR. So o hash do segredo e gravado. Loga so
- * o codigo do erro (nunca valores).
+ * Clientes OAuth registrados por DCR (globais). So o hash do segredo e gravado.
+ * Loga so o codigo do erro (nunca valores). Os clientes do clube (painel) ficam
+ * em `clientes-painel.ts`.
  */
 export const TETO_CLIENTES = 5000;
 
@@ -64,11 +62,45 @@ export async function lerCliente(
   };
 }
 
+/**
+ * Clube dono do cliente (criado no painel), ou null para cliente DCR, cliente
+ * inexistente ou migration 0007 ainda nao aplicada (coluna ausente: nao ha
+ * clientes do clube).
+ */
+export async function equipeDoCliente(clientId: string): Promise<string | null> {
+  if (!CLIENT_ID_REGEX.test(clientId)) return null;
+  const db = createSupabaseAdminClient();
+  const { data, error } = await db
+    .from("oauth_clientes")
+    .select("equipe_id")
+    .eq("client_id", clientId)
+    .maybeSingle();
+  if (error) {
+    if (ehColunaAusente(error.code)) return null;
+    falhaInfra("leitura do clube do cliente", error.code);
+  }
+  const equipeId = (data as { equipe_id?: string | null } | null)?.equipe_id;
+  return equipeId ?? null;
+}
+
+/**
+ * Conta so os clientes DCR (equipe_id nulo): os clientes do clube tem limite
+ * proprio e nao consomem o teto do registro automatico. Sem a migration 0007
+ * (coluna ausente) conta todos, que sao todos DCR.
+ */
 export async function contarClientes(): Promise<number> {
   const db = createSupabaseAdminClient();
   const { count, error } = await db
     .from("oauth_clientes")
-    .select("client_id", { count: "exact", head: true });
+    .select("client_id", { count: "exact", head: true })
+    .is("equipe_id", null);
+  if (error && ehColunaAusente(error.code)) {
+    const semFiltro = await db
+      .from("oauth_clientes")
+      .select("client_id", { count: "exact", head: true });
+    if (semFiltro.error) falhaInfra("contagem de clientes", semFiltro.error.code);
+    return semFiltro.count ?? 0;
+  }
   if (error) falhaInfra("contagem de clientes", error.code);
   return count ?? 0;
 }
@@ -93,18 +125,11 @@ export async function registrarCliente(
     await purgarClientesExpirados();
     if ((await contarClientes()) >= TETO_CLIENTES) throw new ErroTetoClientes();
   }
-  const clientId = gerarClientId();
-  const segredo = c.metodoAuth === "none" ? null : gerarClientSecret();
+  // Funcao comum com o painel; a linha do DCR NAO envia equipe_id/criado_por
+  // (continua valida antes da migration 0007).
+  const { clientId, clientSecret, linha } = prepararCliente(c);
   const db = createSupabaseAdminClient();
-  const { error } = await db.from("oauth_clientes").insert({
-    client_id: clientId,
-    client_secret_hash: segredo ? segredo.hash : null,
-    metodo_auth: c.metodoAuth,
-    client_name: c.clientName,
-    redirect_uris: c.redirectUris,
-  });
+  const { error } = await db.from("oauth_clientes").insert(linha);
   if (error) falhaInfra("registro de cliente", error.code);
-  return segredo
-    ? { clientId, clientSecret: segredo.valor }
-    : { clientId };
+  return clientSecret ? { clientId, clientSecret } : { clientId };
 }

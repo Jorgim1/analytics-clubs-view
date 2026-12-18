@@ -39,7 +39,7 @@ function listaDeTextos(valor: unknown): string[] | null {
  * caracteres de controle (Cc) e de formatacao Unicode (Cf, inclui as marcas
  * bidirecionais U+202E e U+2066 a U+2069).
  */
-function sanitizarNome(bruto: string): string {
+export function sanitizarNome(bruto: string): string {
   const limpo = bruto
     .replace(/\s+/gu, " ")
     .replace(/[\p{Cc}\p{Cf}]/gu, "")

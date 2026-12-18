@@ -48,6 +48,37 @@ export async function revogarGrantsOauthDaEquipe(
   }
 }
 
+/**
+ * Apaga os clientes OAuth do clube (funcao SQL `oauth_apagar_clientes_equipe`);
+ * as FKs em cascata apagam tambem os codigos e tokens deles. Usada quando o
+ * clube muda de dono, e excluido ou transferido. Idempotente. Migration 0007
+ * ausente: no-op com `ok: true` (nao ha clientes do clube).
+ */
+export async function apagarClientesOauthDaEquipe(
+  equipeId: string,
+): Promise<{ ok: boolean }> {
+  if (!UUID_REGEX.test(equipeId)) return { ok: false };
+  try {
+    const db = createSupabaseAdminClient();
+    const { error } = await db.rpc("oauth_apagar_clientes_equipe", {
+      p_equipe_id: equipeId,
+    });
+    if (error) {
+      if (ehTabelaAusente(error.code)) return { ok: true };
+      console.error("[oauth] falha ao apagar clientes do clube", {
+        codigo: error.code,
+      });
+      return { ok: false };
+    }
+    return { ok: true };
+  } catch (e) {
+    console.error("[oauth] falha ao apagar clientes do clube", {
+      erro: e instanceof Error ? e.name : "desconhecido",
+    });
+    return { ok: false };
+  }
+}
+
 type LinhaToken = { client_id: string; conectado_em: string };
 type LinhaCliente = { client_id: string; client_name: string };
 

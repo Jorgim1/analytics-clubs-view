@@ -8,7 +8,10 @@ import {
   hashToken,
   TOKEN_REGEX,
 } from "@/lib/mcp/token-core";
-import { revogarGrantsOauthDaEquipe } from "@/lib/oauth/grants";
+import {
+  apagarClientesOauthDaEquipe,
+  revogarGrantsOauthDaEquipe,
+} from "@/lib/oauth/grants";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
 
 /**
@@ -249,14 +252,19 @@ export async function revogarTokenMcpDaEquipe(
 }
 
 /**
- * Revoga o token antes de mudar o dono ou excluir a equipe. Tolera migration
- * ainda nao aplicada (nao ha token a revogar) e falha fechada em qualquer
- * outro erro: quem chama deve abortar a mudanca.
+ * Revoga o token antes de mudar o dono ou excluir a equipe e APAGA os clientes
+ * OAuth do clube (ID e chave gerados no painel; seus codigos e tokens caem em
+ * cascata). Tolera migration ainda nao aplicada (nao ha token nem clientes a
+ * revogar) e falha fechada em qualquer outro erro: quem chama deve abortar a
+ * mudanca. So esta funcao apaga clientes: "Gerar novo token" e "Revogar" nao.
  */
 export async function revogarTokenMcpAoMudarDono(
   equipeId: string,
 ): Promise<ResultadoRevogarTokenMcp> {
-  return revogar(equipeId, true);
+  const r = await revogar(equipeId, true);
+  if (!r.ok) return r;
+  const clientes = await apagarClientesOauthDaEquipe(equipeId);
+  return clientes.ok ? r : { ok: false };
 }
 
 export type TokenValidado = {
