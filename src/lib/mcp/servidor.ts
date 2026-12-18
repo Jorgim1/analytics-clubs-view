@@ -7,6 +7,7 @@ import { z } from "zod";
 import type { ContextoMcp } from "./contexto";
 import { INSTRUCOES_SERVIDOR } from "./descricao";
 import { registrarFerramentas } from "./ferramentas";
+import { registrarPrompts } from "./prompts";
 import { MAX_BODY_BYTES } from "./limites";
 
 // Mensagens de validacao do zod em portugues do Brasil (config global do
@@ -26,6 +27,7 @@ export async function tratarRequisicaoMcp(
     { instructions: INSTRUCOES_SERVIDOR },
   );
   registrarFerramentas(server, ctx);
+  registrarPrompts(server);
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true,

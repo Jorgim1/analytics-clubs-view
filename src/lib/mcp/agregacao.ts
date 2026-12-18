@@ -810,3 +810,415 @@ export function construirResumo(partidas: PartidaMcp[], jogadores: JogadorLinha[
     destaques: destaques(agregados),
   };
 }
+
+// ---------------------------------------------------------------------------
+// Jogadores: filtro, ordenacao e perfil (etapa D)
+// ---------------------------------------------------------------------------
+
+export type GrupoJogadores = "todos" | "linha" | "goleiros";
+
+export const CRITERIOS_ORDEM_JOGADORES = [
+  "jogos",
+  "gols",
+  "assistencias",
+  "ga_por_jogo",
+  "nota_media",
+  "craque",
+  "conversao_chutes_pct",
+  "precisao_passe_pct",
+  "desarmes_certos",
+  "aproveitamento_pct",
+  "defesas",
+  "clean_sheets",
+] as const;
+
+export type CriterioOrdemJogadores = (typeof CRITERIOS_ORDEM_JOGADORES)[number];
+
+export type OrdemLista = "desc" | "asc";
+
+/**
+ * Filtra por grupo (goleiros x linha) e minimo de jogos, ordena (desempate por
+ * jogos desc e nome) e informa o total antes do corte por `limite`.
+ */
+export function filtrarOrdenarJogadores(
+  lista: AgregadoJogador[],
+  p: {
+    grupo: GrupoJogadores;
+    minJogos: number;
+    ordenarPor: CriterioOrdemJogadores;
+    ordem: OrdemLista;
+    limite: number;
+  },
+): { total: number; itens: AgregadoJogador[] } {
+  const filtrados = lista.filter((a) => {
+    if (a.jogos < p.minJogos) return false;
+    if (p.grupo === "goleiros") return a.eh_goleiro;
+    if (p.grupo === "linha") return !a.eh_goleiro;
+    return true;
+  });
+  const sinal = p.ordem === "asc" ? 1 : -1;
+  filtrados.sort(
+    (a, b) =>
+      sinal * (a[p.ordenarPor] - b[p.ordenarPor]) ||
+      b.jogos - a.jogos ||
+      a.nome.localeCompare(b.nome, "pt-BR") ||
+      a.persona_id.localeCompare(b.persona_id, "en", { numeric: true }),
+  );
+  return { total: filtrados.length, itens: filtrados.slice(0, p.limite) };
+}
+
+export type ResolucaoJogador =
+  | { tipo: "ok"; personaId: string }
+  | { tipo: "nenhum" }
+  | { tipo: "ambiguo"; candidatos: { persona_id: string; nome: string }[] };
+
+/**
+ * Resolve o jogador entre as linhas do PROPRIO clube ja lidas no recorte.
+ * `persona_id` e exato. Por `nome`: igualdade sem diferenciar maiusculas
+ * (qualquer nome real usado pela persona) e, se nao houver, "contem".
+ */
+export function resolverJogador(
+  linhas: JogadorLinha[],
+  entrada: { personaId?: string; nome?: string },
+  ordemPorPartida: Map<string, number>,
+): ResolucaoJogador {
+  if (entrada.personaId) {
+    return linhas.some((l) => l.personaId === entrada.personaId)
+      ? { tipo: "ok", personaId: entrada.personaId }
+      : { tipo: "nenhum" };
+  }
+  const alvo = limparTexto(entrada.nome ?? "").toLowerCase();
+  if (alvo.length < 2) return { tipo: "nenhum" };
+
+  const nomesPorPersona = new Map<string, Set<string>>();
+  const recentePorPersona = new Map<string, { ordem: number; nome: string | null }>();
+  for (const l of linhas) {
+    const nomes = nomesPorPersona.get(l.personaId) ?? new Set<string>();
+    if (ehNomeReal(l.playername)) nomes.add(limparTexto(l.playername).toLowerCase());
+    nomesPorPersona.set(l.personaId, nomes);
+    const ordem = ordemPorPartida.get(l.matchId) ?? Number.MAX_SAFE_INTEGER;
+    const atual = recentePorPersona.get(l.personaId);
+    if (!atual || (ehNomeReal(l.playername) && (atual.nome === null || ordem < atual.ordem))) {
+      recentePorPersona.set(l.personaId, {
+        ordem,
+        nome: ehNomeReal(l.playername) ? l.playername : (atual?.nome ?? null),
+      });
+    }
+  }
+  const nomeDe = (id: string) => nomeExibicao(recentePorPersona.get(id)?.nome, id);
+  const todos = [...nomesPorPersona.keys()];
+  const nomesDe = (id: string) => {
+    const s = new Set(nomesPorPersona.get(id));
+    s.add(nomeDe(id).toLowerCase());
+    return s;
+  };
+  const exatos = todos.filter((id) => nomesDe(id).has(alvo));
+  const achados =
+    exatos.length > 0
+      ? exatos
+      : todos.filter((id) => [...nomesDe(id)].some((n) => n.includes(alvo)));
+  if (achados.length === 0) return { tipo: "nenhum" };
+  if (achados.length === 1) return { tipo: "ok", personaId: achados[0] };
+  return {
+    tipo: "ambiguo",
+    candidatos: achados
+      .sort((a, b) => a.localeCompare(b, "en", { numeric: true }))
+      .slice(0, 10)
+      .map((id) => ({ persona_id: id, nome: nomeDe(id) })),
+  };
+}
+
+/** Distribuicao de posicoes (partidas e %) das linhas de um jogador. */
+export function distribuicaoPosicoes(
+  linhas: JogadorLinha[],
+): { posicao: string; partidas: number; pct: number }[] {
+  const cont = new Map<string, number>();
+  for (const l of linhas) {
+    const p = l.pos && l.pos.trim() !== "" ? l.pos : "desconhecida";
+    cont.set(p, (cont.get(p) ?? 0) + 1);
+  }
+  return [...cont.entries()]
+    .map(([posicao, partidas]) => ({ posicao, partidas, pct: pct(partidas, linhas.length) }))
+    .sort((a, b) => b.partidas - a.partidas || a.posicao.localeCompare(b.posicao));
+}
+
+export type PontoPerfil = {
+  match_id: string;
+  data_local: string;
+  hora_local: string;
+  adversario_nome: string | null;
+  resultado: Resultado;
+  placar: string;
+  posicao: string | null;
+  nota: number | null;
+  gols: number;
+  assistencias: number;
+  chutes: number;
+  passes_certos: number;
+  passes_tentados: number;
+  desarmes_certos: number;
+  defesas: number;
+  craque: boolean;
+  minutos_jogados: number;
+};
+
+/** Serie do jogador por partida, da mais antiga para a mais recente (so as partidas em que jogou). */
+export function seriePerfil(
+  linhas: JogadorLinha[],
+  partidaPorId: Map<string, PartidaMcp>,
+): PontoPerfil[] {
+  const pontos: { epoch: number; ponto: PontoPerfil }[] = [];
+  for (const l of linhas) {
+    const p = partidaPorId.get(l.matchId);
+    if (!p) continue;
+    const dl = formatarLocal(p.timestampEpoch);
+    pontos.push({
+      epoch: p.timestampEpoch,
+      ponto: {
+        match_id: p.matchId,
+        data_local: dl.data_local,
+        hora_local: dl.hora_local,
+        adversario_nome: p.adversarioNome,
+        resultado: p.resultado,
+        placar: `${p.golsPro} x ${p.golsContra}`,
+        posicao: l.pos,
+        nota: l.rating,
+        gols: l.gols,
+        assistencias: l.assistencias,
+        chutes: l.chutes,
+        passes_certos: l.passesCertos,
+        passes_tentados: l.passesTentados,
+        desarmes_certos: l.desarmesCertos,
+        defesas: l.defesas,
+        craque: l.mom > 0,
+        minutos_jogados: Math.round(l.secondsPlayed / 60),
+      },
+    });
+  }
+  pontos.sort(
+    (a, b) => a.epoch - b.epoch || a.ponto.match_id.localeCompare(b.ponto.match_id),
+  );
+  return pontos.map((x) => x.ponto);
+}
+
+/** Nomes reais usados pela persona, exceto o atual (mais recentes primeiro), ate 10. */
+export function nomesAnteriores(
+  linhas: JogadorLinha[],
+  ordemPorPartida: Map<string, number>,
+  nomeAtual: string,
+): string[] {
+  const ordenadas = [...linhas].sort(
+    (a, b) =>
+      (ordemPorPartida.get(a.matchId) ?? Number.MAX_SAFE_INTEGER) -
+      (ordemPorPartida.get(b.matchId) ?? Number.MAX_SAFE_INTEGER),
+  );
+  const vistos = new Set<string>([nomeAtual]);
+  const saida: string[] = [];
+  for (const l of ordenadas) {
+    if (!ehNomeReal(l.playername)) continue;
+    const nome = limparTexto(l.playername);
+    if (nome === "" || vistos.has(nome)) continue;
+    vistos.add(nome);
+    saida.push(nome);
+    if (saida.length >= 10) break;
+  }
+  return saida;
+}
+
+// ---------------------------------------------------------------------------
+// Adversarios (etapa D)
+// ---------------------------------------------------------------------------
+
+export type AgregadoAdversario = {
+  adversario: { nome: string | null; club_id_ea: number | null };
+  jogos: number;
+  vitorias: number;
+  empates: number;
+  derrotas: number;
+  aproveitamento_pct: number;
+  gols_pro: number;
+  gols_contra: number;
+  saldo_gols: number;
+  media_gols_pro: number;
+  media_gols_contra: number;
+  ultimo_jogo_em: string;
+  amostra_pequena: boolean;
+};
+
+export const CRITERIOS_ORDEM_ADVERSARIOS = [
+  "jogos",
+  "aproveitamento_pct",
+  "saldo_gols",
+  "gols_pro",
+  "gols_contra",
+  "ultimo_jogo",
+] as const;
+
+export type CriterioOrdemAdversarios = (typeof CRITERIOS_ORDEM_ADVERSARIOS)[number];
+
+export const AMOSTRA_PEQUENA_ATE = 2;
+
+type AccAdv = {
+  nome: string | null;
+  clubId: number | null;
+  ultimoEpoch: number;
+  jogos: number;
+  v: number;
+  e: number;
+  d: number;
+  golsPro: number;
+  golsContra: number;
+};
+
+/**
+ * Agrupa por `adversario_club_id` (quando existe) ou, sem ele, pelo nome em
+ * minusculas (como a pagina publica). Do adversario so nome e club_id da EA;
+ * o nome exibido e o da partida mais recente.
+ */
+export function agruparPorAdversario(
+  partidas: PartidaMcp[],
+  p: {
+    minJogos: number;
+    ordenarPor: CriterioOrdemAdversarios;
+    ordem: OrdemLista;
+    limite: number;
+  },
+): { total: number; itens: AgregadoAdversario[] } {
+  const mapa = new Map<string, AccAdv>();
+  for (const x of partidas) {
+    const chave =
+      x.adversarioClubId !== null
+        ? `id:${x.adversarioClubId}`
+        : `nome:${(x.adversarioNome ?? "").toLowerCase()}`;
+    let a = mapa.get(chave);
+    if (!a) {
+      a = {
+        nome: null,
+        clubId: x.adversarioClubId,
+        ultimoEpoch: -1,
+        jogos: 0,
+        v: 0,
+        e: 0,
+        d: 0,
+        golsPro: 0,
+        golsContra: 0,
+      };
+      mapa.set(chave, a);
+    }
+    a.jogos += 1;
+    a.golsPro += x.golsPro;
+    a.golsContra += x.golsContra;
+    if (x.resultado === "V") a.v += 1;
+    else if (x.resultado === "E") a.e += 1;
+    else a.d += 1;
+    if (x.timestampEpoch > a.ultimoEpoch) {
+      a.ultimoEpoch = x.timestampEpoch;
+      a.nome = x.adversarioNome;
+    }
+  }
+
+  const lista = [...mapa.values()]
+    .filter((a) => a.jogos >= p.minJogos)
+    .map((a) => ({
+      epoch: a.ultimoEpoch,
+      item: {
+        adversario: { nome: a.nome, club_id_ea: a.clubId },
+        jogos: a.jogos,
+        vitorias: a.v,
+        empates: a.e,
+        derrotas: a.d,
+        aproveitamento_pct: aproveitamentoPct(a.v, a.e, a.jogos),
+        gols_pro: a.golsPro,
+        gols_contra: a.golsContra,
+        saldo_gols: a.golsPro - a.golsContra,
+        media_gols_pro: media(a.golsPro, a.jogos),
+        media_gols_contra: media(a.golsContra, a.jogos),
+        ultimo_jogo_em: formatarLocal(a.ultimoEpoch).data_local,
+        amostra_pequena: a.jogos <= AMOSTRA_PEQUENA_ATE,
+      } satisfies AgregadoAdversario,
+    }));
+  const valor = (x: (typeof lista)[number]) =>
+    p.ordenarPor === "ultimo_jogo" ? x.epoch : x.item[p.ordenarPor];
+  const sinal = p.ordem === "asc" ? 1 : -1;
+  lista.sort(
+    (a, b) =>
+      sinal * (valor(a) - valor(b)) ||
+      b.item.jogos - a.item.jogos ||
+      (a.item.adversario.nome ?? "").localeCompare(b.item.adversario.nome ?? "", "pt-BR"),
+  );
+  return { total: lista.length, itens: lista.slice(0, p.limite).map((x) => x.item) };
+}
+
+// ---------------------------------------------------------------------------
+// Serie temporal (etapa D)
+// ---------------------------------------------------------------------------
+
+export type PontoSerie = {
+  indice: number;
+  match_id: string;
+  jogada_em_utc: string;
+  data_local: string;
+  adversario_nome: string | null;
+  resultado: Resultado;
+  gols_pro: number;
+  gols_contra: number;
+  saldo: number;
+  pontos_acumulados: number;
+  aproveitamento_acumulado_pct: number;
+  media_movel_gols_pro: number;
+  media_movel_gols_contra: number;
+  media_movel_saldo: number;
+  media_movel_aproveitamento_pct: number;
+  nota_media_time: number | null;
+  jogadores_humanos: number;
+};
+
+/**
+ * `cronologicas`: da mais antiga para a mais recente. Media movel com janela
+ * parcial no inicio (mesma regra do site). `nota_media_time` = media das notas
+ * dos jogadores humanos da partida (null sem jogadores).
+ */
+export function construirSerie(
+  cronologicas: PartidaMcp[],
+  jogadores: JogadorLinha[],
+  janela: number,
+): PontoSerie[] {
+  const porPartida = new Map<string, { soma: number; qtd: number }>();
+  for (const l of jogadores) {
+    const a = porPartida.get(l.matchId) ?? { soma: 0, qtd: 0 };
+    a.soma += l.rating ?? 0;
+    a.qtd += 1;
+    porPartida.set(l.matchId, a);
+  }
+  const pontos = (r: Resultado) => (r === "V" ? 3 : r === "E" ? 1 : 0);
+  let acumulado = 0;
+  return cronologicas.map((p, i) => {
+    acumulado += pontos(p.resultado);
+    const ini = Math.max(0, i - janela + 1);
+    const jan = cronologicas.slice(ini, i + 1);
+    const n = jan.length;
+    const somaPro = jan.reduce((t, x) => t + x.golsPro, 0);
+    const somaContra = jan.reduce((t, x) => t + x.golsContra, 0);
+    const pontosJan = jan.reduce((t, x) => t + pontos(x.resultado), 0);
+    const h = porPartida.get(p.matchId);
+    return {
+      indice: i + 1,
+      match_id: p.matchId,
+      jogada_em_utc: formatarLocal(p.timestampEpoch).jogada_em_utc,
+      data_local: formatarLocal(p.timestampEpoch).data_local,
+      adversario_nome: p.adversarioNome,
+      resultado: p.resultado,
+      gols_pro: p.golsPro,
+      gols_contra: p.golsContra,
+      saldo: p.golsPro - p.golsContra,
+      pontos_acumulados: acumulado,
+      aproveitamento_acumulado_pct: arredondar((acumulado / (3 * (i + 1))) * 100, 1),
+      media_movel_gols_pro: media(somaPro, n),
+      media_movel_gols_contra: media(somaContra, n),
+      media_movel_saldo: media(somaPro - somaContra, n),
+      media_movel_aproveitamento_pct: arredondar((pontosJan / (3 * n)) * 100, 1),
+      nota_media_time: h && h.qtd > 0 ? media(h.soma, h.qtd) : null,
+      jogadores_humanos: h?.qtd ?? 0,
+    };
+  });
+}

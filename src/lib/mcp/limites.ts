@@ -20,6 +20,21 @@ export const MAX_POR_PAGINA_PARTIDAS = 200;
 export const POR_PAGINA_PARTIDAS_PADRAO = 50;
 export const MAX_PAGINA = 10_000;
 
+/** Listas de estatisticas_jogadores e desempenho_por_adversario. */
+export const MAX_LISTA_JOGADORES = 100;
+export const LISTA_JOGADORES_PADRAO = 50;
+export const MAX_LISTA_ADVERSARIOS = 100;
+export const LISTA_ADVERSARIOS_PADRAO = 50;
+
+/** serie_temporal: maximo de pontos e `ultimos_n` assumido sem nenhum filtro de recorte. */
+export const MAX_PONTOS_SERIE = 150;
+export const SERIE_ULTIMOS_N_PADRAO = 100;
+export const JANELA_MEDIA_MOVEL_PADRAO = 5;
+
+/** perfil_jogador: pontos da serie por partida. */
+export const MAX_PARTIDAS_PERFIL = 200;
+export const PARTIDAS_PERFIL_PADRAO = 100;
+
 /** Intervalo efetivo maximo entre `de` e `ate`. */
 export const MAX_INTERVALO_DIAS = 400;
 
