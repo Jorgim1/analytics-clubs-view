@@ -5,6 +5,7 @@ import { Button, Card, CardContent, CardHeader, CardTitle } from "@/components/u
 import { buscarCoresDaEquipe } from "@/lib/owner";
 import { escudoAtualDaEquipe } from "@/lib/escudo";
 import { buscarStatusTokenMcp } from "@/lib/mcp-token";
+import { listarClientesDoClube } from "@/lib/oauth/clientes-painel";
 import { listarAplicativosOauth } from "@/lib/oauth/grants";
 import { getSiteOrigin } from "@/lib/site-url";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
@@ -56,11 +57,12 @@ export default async function EditarEquipePage({
   // Cores/escudo atuais sem depender de dono_id (admin gerencia qualquer clube).
   const cores = excluida ? null : await buscarCoresDaEquipe(params.id);
   const escudoAtual = excluida ? null : await escudoAtualDaEquipe(params.id);
-  const [statusMcp, aplicativosMcp] = excluida
-    ? [null, null]
+  const [statusMcp, aplicativosMcp, clientesOauth] = excluida
+    ? [null, null, null]
     : await Promise.all([
         buscarStatusTokenMcp(params.id),
         listarAplicativosOauth(params.id),
+        listarClientesDoClube(params.id),
       ]);
   const origem = getSiteOrigin();
   const mcpUrl = origem ? `${origem}/api/mcp` : null;
@@ -161,11 +163,12 @@ export default async function EditarEquipePage({
               </CardContent>
             </Card>
 
-            {statusMcp && aplicativosMcp ? (
+            {statusMcp && aplicativosMcp && clientesOauth ? (
               <McpTokenCard
                 equipeId={equipe.id as string}
                 status={statusMcp}
                 aplicativos={aplicativosMcp}
+                clientesOauth={clientesOauth}
                 mcpUrl={mcpUrl}
               />
             ) : null}

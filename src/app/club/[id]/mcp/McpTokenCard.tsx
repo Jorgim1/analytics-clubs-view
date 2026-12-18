@@ -13,18 +13,24 @@ import {
 } from "@/components/ui";
 import type { StatusTokenMcp } from "@/lib/mcp-token";
 import type { AplicativosOauth } from "@/lib/oauth/aplicativos-core";
+import type { ClientesOauthPainel } from "@/lib/oauth/clientes-painel-core";
 import {
   desconectarAplicativosMcp,
   gerarTokenMcp,
   revogarTokenMcp,
   type McpTokenState,
 } from "./actions";
+import { BotaoCopiar } from "./BotaoCopiar";
+import { ClientesOauthSecao } from "./ClientesOauthSecao";
+import { formatarData } from "./formatar-data";
 
 type Props = {
   equipeId: string;
   status: StatusTokenMcp;
   /** Aplicativos conectados por OAuth (ChatGPT, Claude, Gemini etc.). */
   aplicativos: AplicativosOauth;
+  /** Clientes OAuth do clube (ID e chave gerados no painel). */
+  clientesOauth: ClientesOauthPainel;
   /** URL completa do servidor MCP (origem do site + /api/mcp), ou null. */
   mcpUrl: string | null;
 };
@@ -38,19 +44,6 @@ const EXEMPLOS_PEDIDOS = [
   "Mostre a evolução do aproveitamento do time ao longo de dezembro.",
   "Como estamos contra o adversário X? Traga o histórico do confronto.",
 ];
-
-const formatadorData = new Intl.DateTimeFormat("pt-BR", {
-  timeZone: "America/Sao_Paulo",
-  dateStyle: "short",
-  timeStyle: "short",
-});
-
-function formatarData(iso: string | null): string | null {
-  if (!iso) return null;
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return null;
-  return formatadorData.format(d);
-}
 
 function BotaoEnviar({
   label,
@@ -71,37 +64,6 @@ function BotaoEnviar({
     >
       {pending ? pendingLabel : label}
     </Button>
-  );
-}
-
-function BotaoCopiar({ texto, rotulo }: { texto: string; rotulo: string }) {
-  const [copiado, setCopiado] = useState(false);
-
-  async function copiar() {
-    try {
-      await navigator.clipboard.writeText(texto);
-      setCopiado(true);
-      setTimeout(() => setCopiado(false), 2000);
-    } catch {
-      setCopiado(false);
-    }
-  }
-
-  return (
-    <span className="inline-flex items-center gap-2">
-      <Button
-        type="button"
-        variant="secondary"
-        onClick={copiar}
-        aria-label={rotulo}
-        className="px-3 py-1"
-      >
-        Copiar
-      </Button>
-      <span aria-live="polite" className="text-xs text-brand-3">
-        {copiado ? "Copiado" : ""}
-      </span>
-    </span>
   );
 }
 
@@ -162,7 +124,13 @@ function Trecho({
   );
 }
 
-export function McpTokenCard({ equipeId, status, aplicativos, mcpUrl }: Props) {
+export function McpTokenCard({
+  equipeId,
+  status,
+  aplicativos,
+  clientesOauth,
+  mcpUrl,
+}: Props) {
   const [gerarState, gerarAction] = useFormState<McpTokenState, FormData>(
     gerarTokenMcp,
     {},
@@ -484,6 +452,15 @@ export function McpTokenCard({ equipeId, status, aplicativos, mcpUrl }: Props) {
           </div>
         ) : null}
 
+        {/* Clientes OAuth do clube (ID e chave), ex.: tela do Gemini */}
+        {clientesOauth.disponivel ? (
+          <ClientesOauthSecao
+            equipeId={equipeId}
+            clientes={clientesOauth}
+            mcpUrl={mcpUrl}
+          />
+        ) : null}
+
         {/* URL do servidor */}
         <div className="flex flex-col gap-1">
           <span className="text-sm text-muted">Endereço do servidor MCP</span>
@@ -508,7 +485,9 @@ export function McpTokenCard({ equipeId, status, aplicativos, mcpUrl }: Props) {
           <p className="text-xs text-muted">
             No ChatGPT, no Claude e no Gemini o token não vai em configuração:
             você o cola na página de autorização do Analytics Clubs quando o
-            aplicativo pedir.
+            aplicativo pedir. ChatGPT e Claude se registram sozinhos (não
+            precisam de ID e chave); o Gemini no navegador pede ID e chave, que
+            você gera na seção acima.
           </p>
           <Guia
             titulo="ChatGPT (servidor MCP personalizado)"
@@ -533,6 +512,7 @@ export function McpTokenCard({ equipeId, status, aplicativos, mcpUrl }: Props) {
           <Guia
             titulo="Gemini"
             passos={[
+              "Gemini no navegador (Conectar-se a um servidor MCP): gere o ID e a chave na seção “Aplicativos que pedem ID e chave do cliente” acima e siga o passo a passo “Como conectar o Gemini”.",
               "Gemini CLI: adicione o servidor no settings.json com o endereço abaixo no campo httpUrl e rode /mcp auth.",
               "Na página de autorização do Analytics Clubs que abrir, cole o token do clube e clique em Permitir.",
               "Gemini Enterprise: siga o passo a passo da documentação (docs/mcp.md), que usa um cliente OAuth registrado.",
