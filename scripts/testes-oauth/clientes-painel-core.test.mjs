@@ -153,6 +153,33 @@ test("montarClientesPainel: prefixo de 13 caracteres, host, ordem e nome padrao"
   assert.equal(saida.itens[1].ultimoUsoEm, null);
 });
 
+test("semToken: falso por padrao e no estado indisponivel; verdadeiro so quando informado", () => {
+  assert.equal(CLIENTES_INDISPONIVEIS.semToken, false);
+  assert.equal(montarClientesPainel([]).semToken, false);
+  assert.equal(montarClientesPainel([], true).semToken, true);
+  assert.equal(montarClientesPainel([], false).semToken, false);
+});
+
+test("a lista com semToken continua sem expor segredo, hash nem dono da emissao", () => {
+  const linha = {
+    client_id: CLIENT_ID,
+    client_name: "Gemini",
+    redirect_uris: [GEMINI],
+    criado_em: "2026-05-01T10:00:00Z",
+    ultimo_uso_em: null,
+    dono_id_emissao: "11111111-1111-4111-8111-111111111111",
+    client_secret_hash: HASH,
+  };
+  const saida = montarClientesPainel([linha], true);
+  const json = JSON.stringify(saida);
+  assert.equal(json.includes(HASH), false);
+  assert.equal(json.includes("dono_id_emissao"), false);
+  assert.equal(json.includes("11111111-1111"), false);
+  assert.deepEqual(Object.keys(saida.itens[0]).sort(), [
+    "clientId", "criadoEm", "hostRetorno", "nome", "prefixo", "ultimoUsoEm",
+  ]);
+});
+
 test("prefixoClientId e hostDoRetorno; indisponivel nao tem itens", () => {
   assert.equal(prefixoClientId(CLIENT_ID), "acmcli_AAAAAA");
   assert.equal(hostDoRetorno(GEMINI), "oauth-redirect.googleusercontent.com");

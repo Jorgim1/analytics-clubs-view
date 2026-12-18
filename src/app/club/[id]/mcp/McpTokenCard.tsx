@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useFormState, useFormStatus } from "react-dom";
 
 import {
@@ -27,23 +27,13 @@ import { formatarData } from "./formatar-data";
 type Props = {
   equipeId: string;
   status: StatusTokenMcp;
-  /** Aplicativos conectados por OAuth (ChatGPT, Claude, Gemini etc.). */
+  /** Aplicativos OAuth registrados automaticamente (presos ao token do clube). */
   aplicativos: AplicativosOauth;
-  /** Clientes OAuth do clube (ID e chave gerados no painel). */
+  /** Conexões OAuth do clube (ID e chave gerados no painel). */
   clientesOauth: ClientesOauthPainel;
   /** URL completa do servidor MCP (origem do site + /api/mcp), ou null. */
   mcpUrl: string | null;
 };
-
-const PLACEHOLDER_TOKEN = "COLE_O_TOKEN_AQUI";
-const PLACEHOLDER_URL = "https://SEU-SITE/api/mcp";
-
-const EXEMPLOS_PEDIDOS = [
-  "Monte um relatório das últimas 10 partidas, com placar, gols e destaques.",
-  "Compare os artilheiros e garçons dos últimos 20 jogos e faça um gráfico.",
-  "Mostre a evolução do aproveitamento do time ao longo de dezembro.",
-  "Como estamos contra o adversário X? Traga o histórico do confronto.",
-];
 
 function BotaoEnviar({
   label,
@@ -67,60 +57,22 @@ function BotaoEnviar({
   );
 }
 
-function Guia({
+function Passo({
+  numero,
   titulo,
-  passos,
-  url,
-  rotuloCopiar,
+  children,
 }: {
+  numero: number;
   titulo: string;
-  passos: string[];
-  url: string | null;
-  rotuloCopiar: string;
+  children: ReactNode;
 }) {
   return (
-    <details className="rounded-md surface-2 border border-app px-3 py-2">
-      <summary className="cursor-pointer text-sm text-brand-2">{titulo}</summary>
-      <div className="mt-2 flex flex-col gap-2">
-        <ol className="list-decimal pl-5 text-sm text-brand-2">
-          {passos.map((p) => (
-            <li key={p}>{p}</li>
-          ))}
-        </ol>
-        {url ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <code className="break-all rounded-md border border-app px-3 py-2 text-xs text-brand-2">
-              {url}
-            </code>
-            <BotaoCopiar texto={url} rotulo={rotuloCopiar} />
-          </div>
-        ) : null}
-      </div>
-    </details>
-  );
-}
-
-function Trecho({
-  titulo,
-  codigo,
-  rotuloCopiar,
-}: {
-  titulo: string;
-  codigo: string;
-  rotuloCopiar: string;
-}) {
-  return (
-    <details className="rounded-md surface-2 border border-app px-3 py-2">
-      <summary className="cursor-pointer text-sm text-brand-2">{titulo}</summary>
-      <div className="mt-2 flex flex-col gap-2">
-        <pre className="overflow-x-auto rounded-md border border-app p-3 text-xs text-brand-2">
-          <code>{codigo}</code>
-        </pre>
-        <div>
-          <BotaoCopiar texto={codigo} rotulo={rotuloCopiar} />
-        </div>
-      </div>
-    </details>
+    <section className="flex flex-col gap-3">
+      <h4 className="text-sm font-semibold text-brand-2">
+        {numero}. {titulo}
+      </h4>
+      {children}
+    </section>
   );
 }
 
@@ -167,45 +119,6 @@ export function McpTokenCard({
     else if (desconectarState.precisaConfirmar) setConfirmandoDesconectar(true);
   }, [desconectarState]);
 
-  const pedirConfirmacaoGerar = confirmandoGerar;
-  const pedirConfirmacaoRevogar = confirmandoRevogar;
-
-  const url = mcpUrl ?? PLACEHOLDER_URL;
-  const valorToken = token ?? PLACEHOLDER_TOKEN;
-
-  const trechoClaude = JSON.stringify(
-    {
-      mcpServers: {
-        "analytics-clubs": {
-          command: "npx",
-          args: [
-            "-y",
-            "mcp-remote",
-            url,
-            "--header",
-            "Authorization:${AUTH_HEADER}",
-          ],
-          env: { AUTH_HEADER: `Bearer ${valorToken}` },
-        },
-      },
-    },
-    null,
-    2,
-  );
-  const trechoKiro = JSON.stringify(
-    {
-      mcpServers: {
-        "analytics-clubs": {
-          url,
-          headers: { Authorization: `Bearer ${valorToken}` },
-        },
-      },
-    },
-    null,
-    2,
-  );
-  const trechoCursor = trechoKiro;
-
   if (!status.disponivel) {
     return (
       <Card className="max-w-3xl">
@@ -223,247 +136,19 @@ export function McpTokenCard({
 
   const criadoEm = formatarData(status.criadoEm);
   const ultimoUso = formatarData(status.ultimoUsoEm);
+  // As conexões do passo 3 só sobrevivem à troca do token com a 0008 aplicada.
+  const conexoesOauthPreservadas =
+    clientesOauth.disponivel && clientesOauth.semToken;
+  const qtdAplicativos = aplicativos.disponivel ? aplicativos.itens.length : 0;
 
   return (
     <Card className="max-w-3xl">
       <CardHeader>
         <CardTitle>Acesso por IA (MCP)</CardTitle>
       </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        <p className="text-sm text-muted">
-          Conecte a sua IA (Claude, ChatGPT, Gemini, Kiro, Cursor etc.) aos
-          dados deste clube para pedir relatórios e análises em linguagem
-          natural. O token dá acesso somente de leitura aos dados deste clube.
-        </p>
-
-        {/* Estado atual */}
-        {status.ativo ? (
-          <div className="flex flex-col gap-1 rounded-md surface-2 border border-app p-3 text-sm">
-            <div className="flex items-center gap-2">
-              <Badge variant="highlight">Ativo</Badge>
-              <code className="text-brand-2">{status.prefixo ?? ""}…</code>
-            </div>
-            <p className="text-muted">
-              Criado em: {criadoEm ?? "--"} · Último uso: {ultimoUso ?? "nunca"}
-            </p>
-          </div>
-        ) : (
-          <div className="flex items-center gap-2 text-sm">
-            <Badge>Sem token</Badge>
-            <span className="text-muted">
-              Nenhum token ativo para este clube.
-            </span>
-          </div>
-        )}
-
-        {/* Token exibido uma única vez */}
-        {token ? (
-          <div
-            role="status"
-            className="flex flex-col gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3"
-          >
-            <p className="text-sm text-amber-300">
-              Guarde este token agora. Por segurança, ele não será exibido
-              novamente.
-            </p>
-            <code className="break-all rounded-md surface-2 border border-app px-3 py-2 text-sm text-brand-2">
-              {token}
-            </code>
-            <div>
-              <BotaoCopiar texto={token} rotulo="Copiar token" />
-            </div>
-          </div>
-        ) : null}
-
-        {/* Ações */}
-        <div className="flex flex-col gap-3">
-          {pedirConfirmacaoGerar ? (
-            <form action={gerarAction} className="flex flex-col gap-3">
-              <input type="hidden" name="equipeId" value={equipeId} />
-              <input type="hidden" name="confirmar" value="1" />
-              <p className="text-sm text-brand-2">
-                O token atual deixará de funcionar imediatamente e os aplicativos
-                conectados por OAuth (ChatGPT, Claude, Gemini) serão
-                desconectados. Quem usa a IA conectada com ele precisará
-                configurar o novo token ou conectar o aplicativo de novo.
-              </p>
-              <div className="flex gap-2">
-                <BotaoEnviar
-                  label="Confirmar"
-                  pendingLabel="Gerando..."
-                  perigo
-                />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => {
-                    setConfirmandoGerar(false);
-                  }}
-                >
-                  Cancelar
-                </Button>
-              </div>
-            </form>
-          ) : status.ativo ? (
-            <div className="flex flex-wrap gap-2">
-              <Button
-                type="button"
-                variant="primary"
-                onClick={() => setConfirmandoGerar(true)}
-              >
-                Gerar novo token (substitui o atual)
-              </Button>
-              {!pedirConfirmacaoRevogar ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => setConfirmandoRevogar(true)}
-                  className="text-red-400 hover:text-red-300"
-                >
-                  Revogar
-                </Button>
-              ) : null}
-            </div>
-          ) : (
-            <form action={gerarAction}>
-              <input type="hidden" name="equipeId" value={equipeId} />
-              <BotaoEnviar label="Gerar token" pendingLabel="Gerando..." />
-            </form>
-          )}
-
-          {pedirConfirmacaoRevogar ? (
-            <form action={revogarAction} className="flex flex-col gap-3">
-              <input type="hidden" name="equipeId" value={equipeId} />
-              <input type="hidden" name="confirmar" value="1" />
-              <p className="text-sm text-brand-2">
-                Revogar o token? Quem usa a IA conectada perderá o acesso, e os
-                aplicativos conectados por OAuth serão desconectados.
-              </p>
-              <div className="flex gap-2">
-                <BotaoEnviar
-                  label="Confirmar revogação"
-                  pendingLabel="Revogando..."
-                  perigo
-                />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => setConfirmandoRevogar(false)}
-                >
-                  Cancelar
-                </Button>
-              </div>
-            </form>
-          ) : null}
-
-          {gerarState.erro ? (
-            <p role="alert" className="text-sm text-red-400">
-              {gerarState.erro}
-            </p>
-          ) : null}
-          {revogarState.erro ? (
-            <p role="alert" className="text-sm text-red-400">
-              {revogarState.erro}
-            </p>
-          ) : null}
-          {revogarState.ok && !status.ativo ? (
-            <p className="text-sm text-brand-3">Token revogado.</p>
-          ) : null}
-        </div>
-
-        {/* Aplicativos conectados por OAuth */}
-        {aplicativos.disponivel ? (
-          <div className="flex flex-col gap-2">
-            <h4 className="text-sm font-semibold text-brand-2">
-              Aplicativos conectados
-            </h4>
-            {aplicativos.itens.length === 0 ? (
-              <p className="text-sm text-muted">
-                Nenhum aplicativo conectado por OAuth.
-              </p>
-            ) : (
-              <>
-                <p className="text-sm text-muted">
-                  {aplicativos.maisDeVinte
-                    ? "Mais de 20 aplicativos conectados por OAuth."
-                    : aplicativos.itens.length === 1
-                      ? "1 aplicativo conectado por OAuth."
-                      : `${aplicativos.itens.length} aplicativos conectados por OAuth.`}
-                </p>
-                <ul className="flex flex-col gap-1 text-sm text-brand-2">
-                  {aplicativos.itens.map((a, i) => (
-                    <li key={`${a.clientId}-${a.conectadoEm}-${i}`}>
-                      {a.nome}
-                      <span className="text-muted">
-                        {" "}
-                        · Conectado em {formatarData(a.conectadoEm) ?? "--"}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-                {aplicativos.maisDeVinte ? (
-                  <p className="text-xs text-muted">e mais aplicativos</p>
-                ) : null}
-                {confirmandoDesconectar ? (
-                  <form action={desconectarAction} className="flex flex-col gap-3">
-                    <input type="hidden" name="equipeId" value={equipeId} />
-                    <input type="hidden" name="confirmar" value="1" />
-                    <p className="text-sm text-brand-2">
-                      Desconectar todos os aplicativos? Eles perderão o acesso.
-                      O token do clube continua valendo.
-                    </p>
-                    <div className="flex gap-2">
-                      <BotaoEnviar
-                        label="Confirmar desconexão"
-                        pendingLabel="Desconectando..."
-                        perigo
-                      />
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        onClick={() => setConfirmandoDesconectar(false)}
-                      >
-                        Cancelar
-                      </Button>
-                    </div>
-                  </form>
-                ) : (
-                  <div>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      onClick={() => setConfirmandoDesconectar(true)}
-                      className="text-red-400 hover:text-red-300"
-                    >
-                      Desconectar aplicativos
-                    </Button>
-                  </div>
-                )}
-              </>
-            )}
-            {desconectarState.erro ? (
-              <p role="alert" className="text-sm text-red-400">
-                {desconectarState.erro}
-              </p>
-            ) : null}
-            {desconectarState.ok && aplicativos.itens.length === 0 ? (
-              <p className="text-sm text-brand-3">Aplicativos desconectados.</p>
-            ) : null}
-          </div>
-        ) : null}
-
-        {/* Clientes OAuth do clube (ID e chave), ex.: tela do Gemini */}
-        {clientesOauth.disponivel ? (
-          <ClientesOauthSecao
-            equipeId={equipeId}
-            clientes={clientesOauth}
-            mcpUrl={mcpUrl}
-          />
-        ) : null}
-
-        {/* URL do servidor */}
-        <div className="flex flex-col gap-1">
-          <span className="text-sm text-muted">Endereço do servidor MCP</span>
+      <CardContent className="flex flex-col gap-6">
+        {/* Passo 1 */}
+        <Passo numero={1} titulo="Endereço do servidor">
           <div className="flex flex-wrap items-center gap-2">
             <code className="break-all rounded-md surface-2 border border-app px-3 py-2 text-sm text-brand-2">
               {mcpUrl ?? "/api/mcp"}
@@ -477,81 +162,219 @@ export function McpTokenCard({
               Use o endereço público do site seguido de /api/mcp.
             </p>
           ) : null}
-        </div>
+        </Passo>
 
-        {/* Como conectar */}
-        <div className="flex flex-col gap-3">
-          <h4 className="text-sm font-semibold text-brand-2">Como conectar</h4>
-          <p className="text-xs text-muted">
-            No ChatGPT, no Claude e no Gemini o token não vai em configuração:
-            você o cola na página de autorização do Analytics Clubs quando o
-            aplicativo pedir. ChatGPT e Claude se registram sozinhos (não
-            precisam de ID e chave); o Gemini no navegador pede ID e chave, que
-            você gera na seção acima.
-          </p>
-          <Guia
-            titulo="ChatGPT (servidor MCP personalizado)"
-            passos={[
-              "No ChatGPT (versão web, planos Business, Enterprise ou Edu), abra Plugins, clique em “+” e escolha adicionar um servidor MCP personalizado.",
-              "Informe o endereço do servidor abaixo e, em Autenticação, escolha OAuth.",
-              "Na página de autorização do Analytics Clubs, cole o token do clube e clique em Permitir.",
-            ]}
-            url={mcpUrl}
-            rotuloCopiar="Copiar endereço do servidor para o ChatGPT"
-          />
-          <Guia
-            titulo="Claude (conector remoto)"
-            passos={[
-              "No Claude, abra Configurações, Conectores, e adicione um conector personalizado.",
-              "Informe o endereço do servidor abaixo e deixe em branco os campos opcionais de OAuth.",
-              "Na página de autorização do Analytics Clubs, cole o token do clube e clique em Permitir.",
-            ]}
-            url={mcpUrl}
-            rotuloCopiar="Copiar endereço do servidor para o Claude"
-          />
-          <Guia
-            titulo="Gemini"
-            passos={[
-              "Gemini no navegador (Conectar-se a um servidor MCP): gere o ID e a chave na seção “Aplicativos que pedem ID e chave do cliente” acima e siga o passo a passo “Como conectar o Gemini”.",
-              "Gemini CLI: adicione o servidor no settings.json com o endereço abaixo no campo httpUrl e rode /mcp auth.",
-              "Na página de autorização do Analytics Clubs que abrir, cole o token do clube e clique em Permitir.",
-              "Gemini Enterprise: siga o passo a passo da documentação (docs/mcp.md), que usa um cliente OAuth registrado.",
-            ]}
-            url={mcpUrl}
-            rotuloCopiar="Copiar endereço do servidor para o Gemini"
-          />
-          <p className="text-xs text-muted">
-            Para Claude Desktop, Kiro e Cursor, substitua {PLACEHOLDER_TOKEN}{" "}
-            pelo seu token
-            {token ? " (já preenchido abaixo com o token gerado)" : ""}. Não
-            compartilhe o token: ele dá acesso aos dados do clube.
-          </p>
-          <Trecho
-            titulo="Claude Desktop (via mcp-remote)"
-            codigo={trechoClaude}
-            rotuloCopiar="Copiar configuração do Claude Desktop"
-          />
-          <Trecho
-            titulo="Kiro (mcp.json)"
-            codigo={trechoKiro}
-            rotuloCopiar="Copiar configuração do Kiro"
-          />
-          <Trecho
-            titulo="Cursor (mcp.json)"
-            codigo={trechoCursor}
-            rotuloCopiar="Copiar configuração do Cursor"
-          />
-          <div className="flex flex-col gap-1">
-            <span className="text-sm text-muted">
-              Exemplos de pedidos para a sua IA
-            </span>
-            <ul className="list-disc pl-5 text-sm text-brand-2">
-              {EXEMPLOS_PEDIDOS.map((e) => (
-                <li key={e}>{e}</li>
-              ))}
-            </ul>
+        {/* Passo 2 */}
+        <Passo numero={2} titulo="Token">
+          {status.ativo ? (
+            <div className="flex flex-col gap-1 rounded-md surface-2 border border-app p-3 text-sm">
+              <div className="flex items-center gap-2">
+                <Badge variant="highlight">Ativo</Badge>
+                <code className="text-brand-2">{status.prefixo ?? ""}…</code>
+              </div>
+              <p className="text-muted">
+                Criado em: {criadoEm ?? "--"} · Último uso:{" "}
+                {ultimoUso ?? "nunca"}
+              </p>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2 text-sm">
+              <Badge>Sem token</Badge>
+              <span className="text-muted">
+                Nenhum token ativo para este clube.
+              </span>
+            </div>
+          )}
+
+          {/* Token exibido uma única vez */}
+          {token ? (
+            <div
+              role="status"
+              className="flex flex-col gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3"
+            >
+              <p className="text-sm text-amber-300">
+                Copie agora: o token não será exibido de novo.
+              </p>
+              <code className="break-all rounded-md surface-2 border border-app px-3 py-2 text-sm text-brand-2">
+                {token}
+              </code>
+              <div>
+                <BotaoCopiar texto={token} rotulo="Copiar token" />
+              </div>
+            </div>
+          ) : null}
+
+          <div className="flex flex-col gap-3">
+            {confirmandoGerar ? (
+              <form action={gerarAction} className="flex flex-col gap-3">
+                <input type="hidden" name="equipeId" value={equipeId} />
+                <input type="hidden" name="confirmar" value="1" />
+                <p className="text-sm text-brand-2">
+                  O token atual deixa de funcionar na hora. As conexões por token
+                  direto (Kiro, Cursor, Claude Desktop) e os aplicativos OAuth
+                  registrados automaticamente (ChatGPT, Claude) serão
+                  desconectados.
+                  {conexoesOauthPreservadas
+                    ? " As conexões OAuth do passo 3 não são afetadas."
+                    : ""}
+                </p>
+                <div className="flex gap-2">
+                  <BotaoEnviar
+                    label="Confirmar"
+                    pendingLabel="Gerando..."
+                    perigo
+                  />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => setConfirmandoGerar(false)}
+                  >
+                    Cancelar
+                  </Button>
+                </div>
+              </form>
+            ) : status.ativo ? (
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="primary"
+                  onClick={() => setConfirmandoGerar(true)}
+                >
+                  Gerar novo token (substitui o atual)
+                </Button>
+                {!confirmandoRevogar ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => setConfirmandoRevogar(true)}
+                    className="text-red-400 hover:text-red-300"
+                  >
+                    Revogar
+                  </Button>
+                ) : null}
+              </div>
+            ) : (
+              <form action={gerarAction}>
+                <input type="hidden" name="equipeId" value={equipeId} />
+                <BotaoEnviar label="Gerar token" pendingLabel="Gerando..." />
+              </form>
+            )}
+
+            {confirmandoRevogar ? (
+              <form action={revogarAction} className="flex flex-col gap-3">
+                <input type="hidden" name="equipeId" value={equipeId} />
+                <input type="hidden" name="confirmar" value="1" />
+                <p className="text-sm text-brand-2">
+                  Revogar o token? As conexões por token direto e os aplicativos
+                  OAuth registrados automaticamente perdem o acesso.
+                  {conexoesOauthPreservadas
+                    ? " As conexões OAuth do passo 3 não são afetadas."
+                    : ""}
+                </p>
+                <div className="flex gap-2">
+                  <BotaoEnviar
+                    label="Confirmar revogação"
+                    pendingLabel="Revogando..."
+                    perigo
+                  />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => setConfirmandoRevogar(false)}
+                  >
+                    Cancelar
+                  </Button>
+                </div>
+              </form>
+            ) : null}
+
+            {gerarState.erro ? (
+              <p role="alert" className="text-sm text-red-400">
+                {gerarState.erro}
+              </p>
+            ) : null}
+            {revogarState.erro ? (
+              <p role="alert" className="text-sm text-red-400">
+                {revogarState.erro}
+              </p>
+            ) : null}
+            {revogarState.ok && !status.ativo ? (
+              <p className="text-sm text-brand-3">Token revogado.</p>
+            ) : null}
           </div>
-        </div>
+
+          <p className="text-xs text-muted">
+            Guarde o token: ele só aparece uma vez. Se perder, gere outro e
+            troque em todas as conexões sem OAuth.
+          </p>
+          <p className="text-xs text-muted">
+            Se o aplicativo não pedir ID e chave do cliente, use este token na
+            página de autorização.
+          </p>
+
+          {/* Aplicativos OAuth registrados automaticamente */}
+          {qtdAplicativos > 0 ? (
+            <div className="flex flex-col gap-2">
+              <p className="text-sm text-muted">
+                {aplicativos.disponivel && aplicativos.maisDeVinte
+                  ? "Mais de 20 aplicativos registrados automaticamente."
+                  : qtdAplicativos === 1
+                    ? "1 aplicativo registrado automaticamente."
+                    : `${qtdAplicativos} aplicativos registrados automaticamente.`}
+              </p>
+              {confirmandoDesconectar ? (
+                <form action={desconectarAction} className="flex flex-col gap-3">
+                  <input type="hidden" name="equipeId" value={equipeId} />
+                  <input type="hidden" name="confirmar" value="1" />
+                  <p className="text-sm text-brand-2">
+                    Desconectar esses aplicativos? Eles perdem o acesso. O token
+                    do clube continua valendo.
+                  </p>
+                  <div className="flex gap-2">
+                    <BotaoEnviar
+                      label="Confirmar desconexão"
+                      pendingLabel="Desconectando..."
+                      perigo
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() => setConfirmandoDesconectar(false)}
+                    >
+                      Cancelar
+                    </Button>
+                  </div>
+                </form>
+              ) : (
+                <div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => setConfirmandoDesconectar(true)}
+                    className="text-red-400 hover:text-red-300"
+                  >
+                    Desconectar aplicativos
+                  </Button>
+                </div>
+              )}
+            </div>
+          ) : null}
+          {desconectarState.erro ? (
+            <p role="alert" className="text-sm text-red-400">
+              {desconectarState.erro}
+            </p>
+          ) : null}
+          {desconectarState.ok && qtdAplicativos === 0 ? (
+            <p className="text-sm text-brand-3">Aplicativos desconectados.</p>
+          ) : null}
+        </Passo>
+
+        {/* Passo 3 */}
+        {clientesOauth.disponivel ? (
+          <Passo numero={3} titulo="Conexão OAuth">
+            <ClientesOauthSecao equipeId={equipeId} clientes={clientesOauth} />
+          </Passo>
+        ) : null}
       </CardContent>
     </Card>
   );

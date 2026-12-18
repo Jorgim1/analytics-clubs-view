@@ -8,15 +8,25 @@
 //     --token <acm_...>        Token do clube (ou variável MCP_TOKEN). Prefira a variável.
 //     --testar-revogacao       Passo interativo: você desconecta/revoga no painel e o script confere.
 //     --cliente-confidencial   Repete o fluxo com um cliente registrado com segredo (Basic), como o Gemini Enterprise.
+//     --cliente-clube          Modo SEM TOKEN: testa uma conexão OAuth criada no painel do clube (passo 3), com
+//                              ID e chave. Não usa MCP_TOKEN. Variáveis de ambiente (nunca por argumento):
+//                                MCP_CLIENT_ID      ID do cliente (acmcli_...)
+//                                MCP_CLIENT_SECRET  chave do cliente (acms_...)
+//                                MCP_REDIRECT_URI   endereço de retorno cadastrado nessa conexão (https, sem ? nem #)
+//                              PowerShell:  $env:MCP_CLIENT_ID="acmcli_..."; $env:MCP_CLIENT_SECRET="acms_...";
+//                                           $env:MCP_REDIRECT_URI="https://..."; node scripts/testar-oauth-mcp.mjs --url https://SEU-SITE --cliente-clube
 //
 // Passos: descoberta (.well-known), registro dinâmico (DCR), PKCE S256, página de
 // autorização (cabeçalhos e CSRF), consentimento (POST com o token do clube), troca do
 // code, chamadas ao /api/mcp com o access token, rotação do refresh, reuso de code e,
-// opcionalmente, revogação e cliente confidencial.
+// opcionalmente, revogação e cliente confidencial. No modo --cliente-clube: descoberta,
+// página sem campo de token, consentimento sem token, troca com a chave (client_secret_post),
+// chamadas ao /api/mcp, rotação do refresh e reuso de code.
 //
 // O script NUNCA imprime tokens, codes, verifiers nem segredos: todo texto impresso passa
 // por seguro(). Cada execução cria clientes e conexões de teste no clube do token; depois,
-// use "Desconectar aplicativos" no painel do clube. Cada execução consome até 6 das 20
+// use "Desconectar aplicativos" no painel do clube (no modo --cliente-clube, remova a
+// conexão no passo 3 se quiser derrubar as conexões de teste). Cada execução consome até 6 das 20
 // tentativas de consentimento permitidas por IP a cada 10 minutos (3 execuções seguidas
 // podem esbarrar no limite; aguarde antes de repetir).
 // Requer Node 18+ (fetch nativo). Sem dependências.
@@ -26,8 +36,8 @@ import { createInterface } from "node:readline/promises";
 
 const TIMEOUT_MS = 30_000;
 const VERSAO_PROTOCOLO = "2025-06-18";
-const REDIRECT_TESTE = "http://127.0.0.1:8976/callback";
-const SINALIZADORES = new Set(["testar-revogacao", "cliente-confidencial", "ajuda"]);
+let REDIRECT_TESTE = "http://127.0.0.1:8976/callback";
+const SINALIZADORES = new Set(["testar-revogacao", "cliente-confidencial", "cliente-clube", "ajuda"]);
 
 function lerArgumentos(argv) {
   const r = {};
@@ -42,12 +52,18 @@ function lerArgumentos(argv) {
 }
 
 const args = lerArgumentos(process.argv.slice(2));
+const modoClube = Boolean(args["cliente-clube"]);
 const urlBruta = String(args.url ?? process.env.MCP_SITE_URL ?? "").trim();
-const tokenClube = String(args.token ?? process.env.MCP_TOKEN ?? "").trim();
+// No modo --cliente-clube não há token do clube: a credencial é o ID e a chave do cliente.
+const tokenClube = modoClube ? "" : String(args.token ?? process.env.MCP_TOKEN ?? "").trim();
+const idClube = modoClube ? String(process.env.MCP_CLIENT_ID ?? "").trim() : "";
+const chaveClube = modoClube ? String(process.env.MCP_CLIENT_SECRET ?? "").trim() : "";
+const retornoClube = modoClube ? String(process.env.MCP_REDIRECT_URI ?? "").trim() : "";
 
 // Tudo que é segredo vai para este conjunto e é removido de qualquer texto impresso.
 const SEGREDOS = new Set();
 if (tokenClube) SEGREDOS.add(tokenClube);
+if (chaveClube) SEGREDOS.add(chaveClube);
 
 function seguro(texto) {
   let s = String(texto);
@@ -70,6 +86,10 @@ function uso(mensagem) {
       "Uso:",
       '  $env:MCP_TOKEN="acm_..."   # token do clube gerado no painel',
       "  node scripts/testar-oauth-mcp.mjs --url https://SEU-SITE [--testar-revogacao] [--cliente-confidencial]",
+      "",
+      "Conexão OAuth do painel (sem token):",
+      '  $env:MCP_CLIENT_ID="acmcli_..."; $env:MCP_CLIENT_SECRET="acms_..."; $env:MCP_REDIRECT_URI="https://..."',
+      "  node scripts/testar-oauth-mcp.mjs --url https://SEU-SITE --cliente-clube",
     ].join("\n"),
   );
   process.exit(2);
@@ -81,11 +101,36 @@ function fatal(mensagem) {
 }
 
 if (args.ajuda) uso("Ajuda solicitada.");
-if (!urlBruta || !tokenClube) {
-  uso("Informe a URL do site (--url ou MCP_SITE_URL) e o token do clube (MCP_TOKEN ou --token).");
-}
-if (!/^acm_[A-Za-z0-9_-]{43}$/.test(tokenClube)) {
-  uso("O token do clube deve começar com acm_ (formato gerado no painel).");
+if (modoClube) {
+  if (!urlBruta || !idClube || !chaveClube || !retornoClube) {
+    uso("Informe a URL do site (--url ou MCP_SITE_URL) e as variáveis MCP_CLIENT_ID, MCP_CLIENT_SECRET e MCP_REDIRECT_URI.");
+  }
+  if (!/^acmcli_[A-Za-z0-9_-]{22}$/.test(idClube)) {
+    uso("MCP_CLIENT_ID deve começar com acmcli_ (formato gerado no painel).");
+  }
+  if (!/^acms_[A-Za-z0-9_-]{43}$/.test(chaveClube)) {
+    uso("MCP_CLIENT_SECRET deve começar com acms_ (formato gerado no painel).");
+  }
+  let alvoRetorno = null;
+  try {
+    alvoRetorno = new URL(retornoClube);
+  } catch {
+    alvoRetorno = null;
+  }
+  if (!alvoRetorno || alvoRetorno.protocol !== "https:" || alvoRetorno.search || alvoRetorno.hash || alvoRetorno.href !== retornoClube) {
+    uso("MCP_REDIRECT_URI deve ser exatamente o endereço https cadastrado na conexão, sem ? nem #.");
+  }
+  REDIRECT_TESTE = retornoClube;
+  if (args["testar-revogacao"] || args["cliente-confidencial"]) {
+    uso("--cliente-clube não combina com --testar-revogacao nem com --cliente-confidencial.");
+  }
+} else {
+  if (!urlBruta || !tokenClube) {
+    uso("Informe a URL do site (--url ou MCP_SITE_URL) e o token do clube (MCP_TOKEN ou --token).");
+  }
+  if (!/^acm_[A-Za-z0-9_-]{43}$/.test(tokenClube)) {
+    uso("O token do clube deve começar com acm_ (formato gerado no painel).");
+  }
 }
 
 let base;
@@ -300,7 +345,8 @@ function abrirPagina(params) {
 // O que o Chrome e o Firefox enviam ao submeter o formulário sob Referrer-Policy: no-referrer.
 const CABECALHOS_NAVEGADOR = { Origin: "null", "Sec-Fetch-Site": "same-origin" };
 
-function enviarDecisao(campos, { acao = "permitir", token = tokenClube, cabecalhos = CABECALHOS_NAVEGADOR } = {}) {
+// Sem token (modo --cliente-clube), o campo "token" nem é enviado (formulario ignora null).
+function enviarDecisao(campos, { acao = "permitir", token = tokenClube || null, cabecalhos = CABECALHOS_NAVEGADOR } = {}) {
   return requisitar("/oauth/authorize/decidir", {
     metodo: "POST",
     cabecalhos: { "Content-Type": "application/x-www-form-urlencoded", ...cabecalhos },
@@ -340,16 +386,26 @@ function trocarCode(cliente, { code, pkce }, { verifier = pkce.verifier, redirec
     code_verifier: verifier,
     resource,
   };
-  if (cliente.segredo) cabecalhos.Authorization = basic(cliente.clientId, cliente.segredo);
-  else corpo.client_id = cliente.clientId;
+  autenticarCliente(cliente, cabecalhos, corpo);
   return requisitar("/oauth/token", { metodo: "POST", cabecalhos, corpo: formulario(corpo) });
+}
+
+/** Credencial do cliente no /oauth/token: Basic, client_secret_post (conexão do painel) ou só o client_id. */
+function autenticarCliente(cliente, cabecalhos, corpo) {
+  if (cliente.segredo && cliente.post) {
+    corpo.client_id = cliente.clientId;
+    corpo.client_secret = cliente.segredo;
+  } else if (cliente.segredo) {
+    cabecalhos.Authorization = basic(cliente.clientId, cliente.segredo);
+  } else {
+    corpo.client_id = cliente.clientId;
+  }
 }
 
 function renovar(cliente, refreshToken) {
   const cabecalhos = { "Content-Type": "application/x-www-form-urlencoded" };
   const corpo = { grant_type: "refresh_token", refresh_token: refreshToken };
-  if (cliente.segredo) cabecalhos.Authorization = basic(cliente.clientId, cliente.segredo);
-  else corpo.client_id = cliente.clientId;
+  autenticarCliente(cliente, cabecalhos, corpo);
   return requisitar("/oauth/token", { metodo: "POST", cabecalhos, corpo: formulario(corpo) });
 }
 
@@ -417,6 +473,12 @@ titulo("1. Descoberta (.well-known e desafio 401)");
     cabecalhos: { Origin: "https://exemplo.invalid", "Access-Control-Request-Method": "POST" },
   });
   conferir(opcoes.status === 204 && opcoes.h.get("access-control-allow-origin") === "*", "OPTIONS /oauth/token responde 204 com CORS");
+}
+
+// Modo sem token: conexão OAuth criada no painel (ID e chave), sem registro dinâmico.
+if (modoClube) {
+  await fluxoClienteClube();
+  encerrar("OK: fluxo da conexão OAuth do painel (sem token) verificado.", "As conexões de teste ficam ligadas à conexão OAuth: remova-a no passo 3 do painel para derrubá-las.");
 }
 
 // 2) Registro dinâmico de cliente
@@ -663,11 +725,135 @@ function seguroNaUrl(resposta) {
   return loc.includes(tokenClube);
 }
 
-console.log("");
-if (falhas > 0) {
-  console.log(`FALHOU: ${falhas} verificação(ões) com problema. Revise as linhas FALHOU acima.`);
-  process.exit(1);
+/** Fluxo da conexão do painel: sem token, com ID e chave (client_secret_post). */
+async function fluxoClienteClube() {
+  const conexao = { clientId: idClube, segredo: chaveClube, post: true };
+
+  titulo("C1. Página de autorização sem token");
+  {
+    const pkce = novoPkce();
+    const state = randomBytes(12).toString("base64url");
+    const pagina = await abrirPagina(paramsAutorizacao(conexao, pkce, state));
+    exigir(pagina.status === 200 && !/data-erro-autorizacao/.test(pagina.texto), "GET /oauth/authorize abre a página de consentimento (HTTP 200, sem erro). Se der erro, a conexão foi removida, o clube mudou ou a 0008 não foi aplicada");
+    const campos = extrairCamposOcultos(pagina.texto);
+    conferir(Boolean(campos.csrf), "página traz o campo csrf");
+    conferir(!/name="token"/.test(pagina.texto), "página NÃO pede o token do clube");
+    conferir(/Somente leitura/i.test(pagina.texto) && /Permitir/.test(pagina.texto), "página mostra o texto de somente leitura e o botão Permitir");
+    conferir((pagina.h.get("x-frame-options") ?? "").toUpperCase() === "DENY", "X-Frame-Options: DENY");
+    conferir(/frame-ancestors\s+'none'/.test(pagina.h.get("content-security-policy") ?? ""), "Content-Security-Policy com frame-ancestors 'none'");
+    conferir((pagina.h.get("referrer-policy") ?? "").toLowerCase() === "no-referrer", "Referrer-Policy: no-referrer");
+    conferir(/no-store/.test(pagina.h.get("cache-control") ?? ""), "Cache-Control: no-store");
+
+    const outroRedirect = await abrirPagina(paramsAutorizacao(conexao, pkce, state, { redirect_uri: "https://exemplo.invalid/cb" }));
+    conferir(outroRedirect.status === 200 && !outroRedirect.h.get("location") && /data-erro-autorizacao/.test(outroRedirect.texto), "redirect_uri diferente do cadastrado mostra a página de erro, sem redirecionar");
+    const semDesafio = await abrirPagina(paramsAutorizacao(conexao, pkce, state, { code_challenge: null }));
+    conferir(ehRedirect(semDesafio.status) && locationDe(semDesafio)?.searchParams.get("error") === "invalid_request", "pedido sem code_challenge volta ao cliente com error=invalid_request");
+  }
+
+  titulo("C2. Consentimento sem token");
+  let sessao;
+  {
+    const pkce = novoPkce();
+    const state = randomBytes(12).toString("base64url");
+    const pagina = await abrirPagina(paramsAutorizacao(conexao, pkce, state));
+    exigir(pagina.status === 200, "página aberta para o teste de consentimento");
+    const campos = extrairCamposOcultos(pagina.texto);
+
+    const semCsrf = await enviarDecisao({ ...campos, csrf: "invalido" });
+    conferir(ehRedirect(semCsrf.status) && locationDe(semCsrf)?.searchParams.get("erro") === "sessao", "csrf inválido volta à página com erro=sessao");
+    const cruzada = await enviarDecisao(campos, { cabecalhos: { Origin: "https://exemplo.invalid", "Sec-Fetch-Site": "cross-site" } });
+    conferir(cruzada.status === 403, "envio com Sec-Fetch-Site: cross-site é recusado (403)");
+    const cancelar = await enviarDecisao(campos, { acao: "cancelar" });
+    const locCancelar = locationDe(cancelar);
+    conferir(
+      cancelar.status === 303 && locCancelar?.searchParams.get("error") === "access_denied" && locCancelar?.searchParams.get("state") === state && locCancelar?.searchParams.get("iss") === emissor,
+      "Cancelar volta com error=access_denied, state e iss",
+    );
+
+    sessao = await obterCode(conexao, "conexão do painel (sem token)");
+  }
+
+  titulo("C3. Troca do code com a chave do cliente");
+  let tokens;
+  {
+    const semChave = await trocarCode({ clientId: idClube, segredo: null }, sessao);
+    conferir(semChave.status === 401 && codigoErro(semChave) === "invalid_client", "troca sem a chave é recusada (401 invalid_client)");
+    const chaveErrada = await trocarCode({ clientId: idClube, segredo: `acms_${randomBytes(32).toString("base64url")}`, post: true }, sessao);
+    conferir(chaveErrada.status === 401 && codigoErro(chaveErrada) === "invalid_client", "troca com a chave errada é recusada (401 invalid_client)");
+    const errado = await trocarCode(conexao, sessao, { verifier: registrarSegredo(randomBytes(32).toString("base64url")) });
+    conferir(errado.status === 400 && codigoErro(errado) === "invalid_grant", "verifier errado é recusado (invalid_grant)");
+
+    const certo = await trocarCode(conexao, sessao);
+    exigir(certo.status === 200, "troca com a chave e o verifier certos responde 200 (o code continuava utilizável após as falhas)");
+    tokens = lerTokens(certo);
+    conferir(/^acmo_[A-Za-z0-9_-]{43}$/.test(tokens.access ?? ""), "access_token tem o formato acmo_...");
+    conferir(/^acmr_[A-Za-z0-9_-]{43}$/.test(tokens.refresh ?? ""), "refresh_token tem o formato acmr_...");
+    conferir(/no-store/.test(certo.h.get("cache-control") ?? ""), "Cache-Control: no-store");
+  }
+
+  titulo("C4. /api/mcp com o access token (sem token do clube)");
+  {
+    const init = await chamarMcp(tokens.access, "initialize", {
+      protocolVersion: VERSAO_PROTOCOLO,
+      capabilities: {},
+      clientInfo: { name: "testar-oauth-mcp", version: "1.0.0" },
+    });
+    conferir(init.status === 200 && Boolean(init.json?.result?.serverInfo), "initialize com o access token (200)");
+    const dados = await chamarMcp(tokens.access, "tools/call", { name: "descrever_dados", arguments: {} });
+    let descricao = null;
+    try {
+      descricao = JSON.parse(dados.json?.result?.content?.find((c) => c.type === "text")?.text ?? "");
+    } catch {
+      descricao = null;
+    }
+    conferir(dados.status === 200 && !dados.json?.result?.isError && Boolean(descricao?.clube), "tools/call descrever_dados devolve os dados do clube");
+    if (descricao?.clube?.nome) info(`Clube conectado: ${descricao.clube.nome}`);
+    conferir((await statusMcp(adulterar(tokens.access))) === 401, "access token adulterado dá 401");
+    conferir((await statusMcp(tokens.refresh)) === 401, "refresh token usado como Bearer em /api/mcp dá 401");
+  }
+
+  titulo("C5. Rotação do refresh token");
+  {
+    const antigo = tokens;
+    const r = await renovar(conexao, antigo.refresh);
+    exigir(r.status === 200, "refresh com a chave certa responde 200");
+    const novo = lerTokens(r);
+    conferir(Boolean(novo.access) && novo.access !== antigo.access && Boolean(novo.refresh) && novo.refresh !== antigo.refresh, "o refresh emite um par novo e diferente");
+    conferir((await statusMcp(novo.access)) === 200, "o access token novo funciona");
+    conferir((await statusMcp(antigo.access)) === 401, "o access token antigo deixou de valer (401)");
+    const semChave = await renovar({ clientId: idClube, segredo: null }, novo.refresh);
+    conferir(semChave.status === 401 && codigoErro(semChave) === "invalid_client", "refresh sem a chave é recusado (401 invalid_client)");
+    const reuso = await renovar(conexao, antigo.refresh);
+    conferir(reuso.status === 400 && codigoErro(reuso) === "invalid_grant", "reapresentar o refresh antigo dá invalid_grant");
+    conferir((await statusMcp(novo.access)) === 401, "após o reuso, o access novo também falha (família derrubada)");
+  }
+
+  titulo("C6. Reuso de code");
+  {
+    const s = await obterCode(conexao, "fluxo do reuso de code");
+    const primeira = await trocarCode(conexao, s);
+    exigir(primeira.status === 200, "primeira troca do code responde 200");
+    const t = lerTokens(primeira);
+    conferir((await statusMcp(t.access)) === 200, "o access da primeira troca funciona");
+    const segunda = await trocarCode(conexao, s);
+    conferir(segunda.status === 400 && codigoErro(segunda) === "invalid_grant", "segunda troca do mesmo code dá invalid_grant");
+    conferir((await statusMcp(t.access)) === 401, "o access emitido pela primeira troca passou a dar 401");
+  }
 }
-console.log("OK: fluxo OAuth completo verificado.");
-console.log("Os clientes e as conexões de teste ficam no clube: clique em Desconectar aplicativos no painel para limpá-las.");
-process.exit(0);
+
+/** Resumo final: sai com 1 se alguma verificação falhou. */
+function encerrar(mensagemOk, aviso) {
+  console.log("");
+  if (falhas > 0) {
+    console.log(`FALHOU: ${falhas} verificação(ões) com problema. Revise as linhas FALHOU acima.`);
+    process.exit(1);
+  }
+  console.log(mensagemOk);
+  console.log(aviso);
+  process.exit(0);
+}
+
+encerrar(
+  "OK: fluxo OAuth completo verificado.",
+  "Os clientes e as conexões de teste ficam no clube: clique em Desconectar aplicativos no painel para limpá-las.",
+);

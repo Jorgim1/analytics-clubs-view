@@ -6,30 +6,28 @@ import { Button } from "@/components/ui";
 import type { ClientesOauthPainel } from "@/lib/oauth/clientes-painel-core";
 import { criarClienteOauth, removerClienteOauth } from "./actions";
 import { BotaoCopiar } from "./BotaoCopiar";
-import { formatarData } from "./formatar-data";
+import { formatarDia } from "./formatar-data";
 
 type Props = {
   equipeId: string;
   clientes: ClientesOauthPainel;
-  /** URL completa do servidor MCP, ou null. */
-  mcpUrl: string | null;
 };
 
 type Credenciais = { clientId: string; clientSecret: string; nome: string };
 
 const ERRO_CRIAR = "Não foi possível gerar o ID e a chave agora. Tente novamente.";
 const ERRO_REMOVER =
-  "Não foi possível remover o aplicativo agora. Tente novamente.";
+  "Não foi possível remover a conexão agora. Tente novamente.";
 
 const CLASSE_CAMPO =
   "rounded-md surface-2 border border-app px-3 py-2 text-brand-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-3";
 
 /**
- * Clientes OAuth do clube (ID e chave para aplicativos que não se registram
- * sozinhos, como a tela do Gemini). A chave em claro vive só no estado deste
- * componente: nunca vai para URL, armazenamento do navegador nem props.
+ * Passo 3: conexões OAuth do clube (ID e chave gerados no painel). A chave em
+ * claro vive só no estado deste componente: nunca vai para URL, armazenamento
+ * do navegador nem props.
  */
-export function ClientesOauthSecao({ equipeId, clientes, mcpUrl }: Props) {
+export function ClientesOauthSecao({ equipeId, clientes }: Props) {
   const [redirectUri, setRedirectUri] = useState("");
   const [nome, setNome] = useState("");
   const [enviando, setEnviando] = useState(false);
@@ -87,44 +85,16 @@ export function ClientesOauthSecao({ equipeId, clientes, mcpUrl }: Props) {
 
   return (
     <div className="flex flex-col gap-3">
-      <h4 className="text-sm font-semibold text-brand-2">
-        Aplicativos que pedem ID e chave do cliente (Gemini, por exemplo)
-      </h4>
       <p className="text-sm text-muted">
-        O Gemini e alguns outros aplicativos não se registram sozinhos: pedem
-        um ID e uma chave de cliente. Gere aqui. ChatGPT e Claude normalmente
-        não precisam disso. Estes são cadastros; os aplicativos que já
-        conectaram aparecem em &ldquo;Aplicativos conectados&rdquo;.
+        No Gemini e no ChatGPT, escolha cliente OAuth definido pelo usuário e
+        cole o ID e a chave.
       </p>
-      <p className="text-xs text-muted">
-        O endereço de retorno do Google é específico de cada conexão. Se criar
-        outra conexão no Gemini, gere outro ID e chave.
-      </p>
-
-      <details className="rounded-md surface-2 border border-app px-3 py-2">
-        <summary className="cursor-pointer text-sm text-brand-2">
-          Como conectar o Gemini
-        </summary>
-        <ol className="mt-2 list-decimal pl-5 text-sm text-brand-2">
-          <li>
-            No Gemini (gemini.google.com/customize/connectors), abra
-            &ldquo;Conectar-se a um servidor MCP&rdquo; e cole o endereço do
-            servidor{mcpUrl ? ` (${mcpUrl})` : ""}.
-          </li>
-          <li>Abra &ldquo;Avançado&rdquo; (configurações avançadas).</li>
-          <li>
-            Clique em &ldquo;Copiar URI de redirecionamento&rdquo; e cole no
-            campo abaixo.
-          </li>
-          <li>Clique em &ldquo;Gerar ID e chave&rdquo; e copie os dois valores.</li>
-          <li>Cole o ID e a chave do cliente no Gemini e clique em Avançar.</li>
-          <li>
-            Na página de autorização do Analytics Clubs, cole o token do clube
-            e clique em Permitir. O aviso de endereço desconhecido é esperado
-            quando você mesmo gerou o ID e a chave.
-          </li>
-        </ol>
-      </details>
+      {clientes.semToken ? null : (
+        <p className="text-xs text-muted">
+          Até aplicar a atualização do banco (0008), cole o token do clube na
+          página de autorização.
+        </p>
+      )}
 
       {credenciais ? (
         <div
@@ -132,8 +102,8 @@ export function ClientesOauthSecao({ equipeId, clientes, mcpUrl }: Props) {
           className="flex flex-col gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3"
         >
           <p className="text-sm text-amber-300">
-            Guarde o ID e a chave agora. Por segurança, a chave não será exibida
-            novamente. Se perder, remova o aplicativo e gere outro.
+            Guarde a chave: ela só aparece agora. Se perder, remova a conexão e
+            gere outra.
           </p>
           <div className="flex flex-col gap-1">
             <span className="text-xs text-muted">
@@ -150,7 +120,7 @@ export function ClientesOauthSecao({ equipeId, clientes, mcpUrl }: Props) {
             </div>
           </div>
           <div className="flex flex-col gap-1">
-            <span className="text-xs text-muted">Chave secreta do cliente</span>
+            <span className="text-xs text-muted">Chave do cliente</span>
             <div className="flex flex-wrap items-center gap-2">
               <code className="break-all rounded-md surface-2 border border-app px-3 py-2 text-sm text-brand-2">
                 {credenciais.clientSecret}
@@ -175,6 +145,23 @@ export function ClientesOauthSecao({ equipeId, clientes, mcpUrl }: Props) {
 
       <form onSubmit={aoEnviar} className="flex flex-col gap-3">
         <label
+          htmlFor={`cliente-nome-${equipeId}`}
+          className="flex flex-col gap-1 text-sm text-muted"
+        >
+          Nome da conexão (opcional)
+          <input
+            id={`cliente-nome-${equipeId}`}
+            type="text"
+            name="nome"
+            maxLength={100}
+            autoComplete="off"
+            value={nome}
+            onChange={(e) => setNome(e.target.value)}
+            placeholder="Gemini"
+            className={CLASSE_CAMPO}
+          />
+        </label>
+        <label
           htmlFor={`cliente-redirect-${equipeId}`}
           className="flex flex-col gap-1 text-sm text-muted"
         >
@@ -189,36 +176,14 @@ export function ClientesOauthSecao({ equipeId, clientes, mcpUrl }: Props) {
             spellCheck={false}
             value={redirectUri}
             onChange={(e) => setRedirectUri(e.target.value)}
-            aria-describedby={`cliente-redirect-ajuda-${equipeId}`}
             placeholder="https://oauth-redirect.googleusercontent.com/r/..."
-            className={CLASSE_CAMPO}
-          />
-        </label>
-        <p id={`cliente-redirect-ajuda-${equipeId}`} className="text-xs text-muted">
-          No Gemini, clique em &lsquo;Copiar URI de redirecionamento&rsquo; e
-          cole aqui.
-        </p>
-        <label
-          htmlFor={`cliente-nome-${equipeId}`}
-          className="flex flex-col gap-1 text-sm text-muted"
-        >
-          Nome (opcional)
-          <input
-            id={`cliente-nome-${equipeId}`}
-            type="text"
-            name="nome"
-            maxLength={100}
-            autoComplete="off"
-            value={nome}
-            onChange={(e) => setNome(e.target.value)}
-            placeholder="Aplicativo"
             className={CLASSE_CAMPO}
           />
         </label>
         {noLimite ? (
           <p className="text-xs text-muted">
-            Limite de {clientes.limite} aplicativos por clube atingido. Remova
-            um para gerar outro.
+            Limite de {clientes.limite} conexões por clube atingido. Remova uma
+            para gerar outra.
           </p>
         ) : null}
         {erroCriar ? (
@@ -228,17 +193,14 @@ export function ClientesOauthSecao({ equipeId, clientes, mcpUrl }: Props) {
         ) : null}
         <div>
           <Button type="submit" variant="primary" disabled={enviando || noLimite}>
-            {enviando ? "Gerando..." : "Gerar ID e chave"}
+            {enviando ? "Gerando..." : "Gerar"}
           </Button>
         </div>
       </form>
 
       <div className="flex flex-col gap-2">
-        <span className="text-sm text-muted">
-          Aplicativos cadastrados ({clientes.itens.length} de {clientes.limite})
-        </span>
         {clientes.itens.length === 0 ? (
-          <p className="text-sm text-muted">Nenhum aplicativo cadastrado.</p>
+          <p className="text-sm text-muted">Nenhuma conexão OAuth.</p>
         ) : (
           <ul className="flex flex-col gap-2 text-sm text-brand-2">
             {clientes.itens.map((c) => (
@@ -251,15 +213,13 @@ export function ClientesOauthSecao({ equipeId, clientes, mcpUrl }: Props) {
                   <code className="text-xs text-muted">{c.prefixo}…</code>
                 </div>
                 <p className="text-xs text-muted">
-                  {c.hostRetorno ? `Retorno: ${c.hostRetorno} · ` : ""}
-                  Criado em {formatarData(c.criadoEm) ?? "--"} · Último uso:{" "}
-                  {formatarData(c.ultimoUsoEm) ?? "nunca"}
+                  Criada em {formatarDia(c.criadoEm) ?? "--"} · Último uso:{" "}
+                  {formatarDia(c.ultimoUsoEm) ?? "nunca"}
                 </p>
                 {confirmando === c.clientId ? (
                   <div className="flex flex-col gap-2">
                     <p className="text-sm text-brand-2">
-                      Remover este aplicativo? As conexões feitas com ele serão
-                      derrubadas.
+                      Remover esta conexão? O aplicativo perde o acesso na hora.
                     </p>
                     <div className="flex gap-2">
                       <Button
@@ -286,7 +246,7 @@ export function ClientesOauthSecao({ equipeId, clientes, mcpUrl }: Props) {
                     <Button
                       type="button"
                       variant="ghost"
-                      aria-label={`Remover o aplicativo ${c.nome} (${c.prefixo})`}
+                      aria-label={`Remover a conexão ${c.nome} (${c.prefixo})`}
                       onClick={() => {
                         setErroRemover(null);
                         setRemovido(false);
@@ -308,7 +268,7 @@ export function ClientesOauthSecao({ equipeId, clientes, mcpUrl }: Props) {
           </p>
         ) : null}
         <p aria-live="polite" className="text-sm text-brand-3">
-          {removido ? "Aplicativo removido." : ""}
+          {removido ? "Conexão removida." : ""}
         </p>
       </div>
     </div>
