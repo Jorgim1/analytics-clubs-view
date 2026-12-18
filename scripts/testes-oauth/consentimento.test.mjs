@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { decidirConsentimento } from "@/lib/oauth/consentimento";
-import { avaliarPedido } from "@/lib/oauth/autorizacao-core";
+import { avaliarPedido, STATE_MAXIMO } from "@/lib/oauth/autorizacao-core";
 import { derivarChaveCsrf, gerarTokenFormulario, verificarTokenFormulario } from "@/lib/oauth/csrf";
 
 // Valores fixos e ficticios: nao ha segredo real aqui.
@@ -262,4 +262,99 @@ test("campos desconhecidos no formulario sao ignorados", async () => {
   );
   // response_type e code_challenge_method sao constantes do servidor, nao do formulario.
   assert.ok(new URL(r.url).searchParams.get("code"));
+});
+
+// ---- state longo (Gemini "user bound" manda state de varios KB) ----
+
+const REDIRECT_GOOGLE = "https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-abc123?x=1&y=a%20b";
+const CLIENTE_GOOGLE = { clientId: CLIENT_ID, nome: "Gemini", redirectUris: [REDIRECT_GOOGLE] };
+const stateDe = (n, especiais) => {
+  const base = especiais ? "Ab%+=/ &?#é中-_.~*" : "AbCd0123456789-_";
+  return base.repeat(Math.ceil(n / base.length)).slice(0, n);
+};
+
+/** Formulario como o navegador envia: pedido normalizado, CSRF e corpo serializado e relido. */
+function formularioComState(state, acao, redirectUri = REDIRECT_GOOGLE) {
+  const pedido = {
+    clientId: CLIENT_ID,
+    redirectUri,
+    codeChallenge: CHALLENGE,
+    state,
+    escopo: "mcp:read",
+    recurso: null,
+  };
+  const corpo = new URLSearchParams({
+    client_id: CLIENT_ID,
+    redirect_uri: redirectUri,
+    code_challenge: CHALLENGE,
+    state: state ?? "",
+    scope: "mcp:read",
+    resource: "",
+    csrf: csrfDe(pedido),
+    acao,
+    token: TOKEN_CLUBE,
+  }).toString();
+  return { corpo, campos: new URLSearchParams(corpo) };
+}
+
+const depsGoogle = () =>
+  montarDeps({ avaliar: async (params) => avaliarPedido(params, CLIENTE_GOOGLE, SITE) }).deps;
+
+test("state de 600, 2000 e 4096 caracteres volta identico no code e no access_denied, preservando a query do redirect_uri", async () => {
+  for (const n of [600, 2000, 4096]) {
+    for (const especiais of [false, true]) {
+      const state = stateDe(n, especiais);
+      for (const acao of ["permitir", "cancelar"]) {
+        const { campos } = formularioComState(state, acao);
+        const r = await decidirConsentimento(campos, SITE, depsGoogle());
+        assert.equal(r.tipo, "redirecionar");
+        const url = new URL(r.url);
+        assert.equal(url.origin + url.pathname, "https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-abc123");
+        assert.equal(url.searchParams.get("state"), state, `n=${n} especiais=${especiais} acao=${acao}`);
+        assert.equal(url.searchParams.getAll("state").length, 1);
+        assert.equal(url.searchParams.get("x"), "1");
+        assert.equal(url.searchParams.get("y"), "a b");
+        assert.equal(url.searchParams.get("iss"), SITE);
+        if (acao === "permitir") assert.ok(url.searchParams.get("code"));
+        else assert.equal(url.searchParams.get("error"), "access_denied");
+      }
+    }
+  }
+});
+
+test("state de 4097 caracteres: invalid_request redirecionando sem state (e sem code)", async () => {
+  const { campos } = formularioComState(stateDe(4097, false), "permitir");
+  const original = console.warn;
+  console.warn = () => undefined;
+  let r;
+  try {
+    r = await decidirConsentimento(campos, SITE, depsGoogle());
+  } finally {
+    console.warn = original;
+  }
+  assert.equal(r.tipo, "redirecionar");
+  const url = new URL(r.url);
+  assert.equal(url.origin + url.pathname, "https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-abc123");
+  assert.equal(url.searchParams.get("error"), "invalid_request");
+  assert.equal(url.searchParams.has("state"), false);
+  assert.equal(url.searchParams.has("code"), false);
+});
+
+test("state ausente continua omitido no redirect (code e access_denied)", async () => {
+  for (const acao of ["permitir", "cancelar"]) {
+    const { campos } = formularioComState(null, acao);
+    const r = await decidirConsentimento(campos, SITE, depsGoogle());
+    assert.equal(new URL(r.url).searchParams.has("state"), false);
+  }
+});
+
+test("o corpo do formulario com state de 4096 caracteres cabe no limite de leitura da rota", () => {
+  // Espelha TAMANHO_MAXIMO de decidir/route.ts: STATE_MAXIMO * 9 + 4096.
+  const limite = STATE_MAXIMO * 9 + 4096;
+  for (const state of [stateDe(4096, true), "中".repeat(4096), "%".repeat(4096)]) {
+    const { corpo } = formularioComState(state, "permitir");
+    assert.ok(Buffer.byteLength(corpo) < limite, `${Buffer.byteLength(corpo)} >= ${limite}`);
+  }
+  // Com state ASCII (o caso real) o corpo fica abaixo de 16 KB.
+  assert.ok(Buffer.byteLength(formularioComState(stateDe(4096, true).replace(/[^\x20-\x7e]/g, "%"), "permitir").corpo) < 16384);
 });

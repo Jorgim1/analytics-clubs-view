@@ -52,7 +52,17 @@ export type ResultadoPedido =
 type Params = Record<string, string | string[] | undefined>;
 
 const CODE_CHALLENGE_REGEX = /^[A-Za-z0-9_-]{43}$/;
-const STATE_MAXIMO = 512;
+/**
+ * Tamanho maximo do `state`, em caracteres. A RFC 6749 nao limita o `state`
+ * (valor opaco que o servidor DEVE devolver como veio). Clientes como o Gemini
+ * ("user bound" do Google) mandam um `state` longo, com dados criptografados,
+ * de ate poucos KB; o limite antigo de 512 fazia o `state` ser descartado e o
+ * Google respondia "The parameter "state" must be set in the query string".
+ * 4096 comporta isso com folga e ainda limita abuso. So acima disso o pedido
+ * e recusado (`invalid_request`, redirecionando com o `state` omitido, pois
+ * nao ha como devolver um valor tao grande com seguranca).
+ */
+export const STATE_MAXIMO = 4096;
 const NOMES_VERIFICADOS = [
   "client_id",
   "redirect_uri",
@@ -105,10 +115,16 @@ export function avaliarPedido(
 
   // A partir daqui o redirect_uri e confiavel: os erros voltam ao cliente.
   const state = valorDe(params, "state");
+  const stateExcedido = typeof state === "string" && state.length > STATE_MAXIMO;
+  if (stateExcedido) {
+    // So o comprimento e o client_id: nunca o conteudo do state.
+    console.warn("[oauth] state acima do limite, pedido recusado", {
+      comprimento: state.length,
+      client_id: clientId,
+    });
+  }
   const stateEco =
-    typeof state === "string" && state.length > 0 && state.length <= STATE_MAXIMO
-      ? state
-      : null;
+    typeof state === "string" && state.length > 0 && !stateExcedido ? state : null;
   const erro = (
     error: "invalid_request" | "unsupported_response_type" | "invalid_scope" | "invalid_target",
   ): ResultadoPedido => ({ tipo: "erro_redirect", redirectUri, state: stateEco, error });
@@ -139,8 +155,8 @@ export function avaliarPedido(
   const recursoEnviado = recursoBruto ? (recursoBruto as string) : null;
   if (!recursoValido(recursoEnviado, issuer)) return erro("invalid_target");
 
-  // 8. state.
-  if (typeof state === "string" && state.length > STATE_MAXIMO) return erro("invalid_request");
+  // 8. state grande demais (unico caso em que o state nao e devolvido).
+  if (stateExcedido) return erro("invalid_request");
 
   return {
     tipo: "ok",

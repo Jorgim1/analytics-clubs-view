@@ -1,5 +1,6 @@
 import { resolverTokenClubeBruto } from "@/lib/mcp-token";
 import { validarPedidoAutorizacao } from "@/lib/oauth/autorizacao";
+import { STATE_MAXIMO } from "@/lib/oauth/autorizacao-core";
 import { criarCodigo } from "@/lib/oauth/codigos";
 import { decidirConsentimento } from "@/lib/oauth/consentimento";
 import { verificarCsrfDoPedido } from "@/lib/oauth/csrf-servidor";
@@ -22,7 +23,14 @@ import { consumirLimite } from "@/lib/oauth/limites";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-const TAMANHO_MAXIMO = 8192;
+/**
+ * Limite do corpo do formulario. O `state` (ate STATE_MAXIMO caracteres) vai
+ * percent-encoded; no pior caso (caracteres nao ASCII, 3 bytes UTF-8 em 9
+ * caracteres) ocupa STATE_MAXIMO * 9. Mais 4 KB para os demais campos
+ * (redirect_uri de ate 512, challenge, csrf, token, scope, resource).
+ * Com state ASCII o corpo real fica em torno de 16 KB no maximo.
+ */
+const TAMANHO_MAXIMO = STATE_MAXIMO * 9 + 4096;
 
 const CABECALHOS_BASE = {
   "Cache-Control": "no-store",

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { avaliarPedido, montarUrlVoltar } from "@/lib/oauth/autorizacao-core";
+import { avaliarPedido, montarUrlVoltar, STATE_MAXIMO } from "@/lib/oauth/autorizacao-core";
 
 const SITE = "https://site.example";
 const CLIENT_ID = "acmcli_AAAAAAAAAAAAAAAAAAAAAA";
@@ -94,10 +94,43 @@ test("resource: canonico quando valido, invalid_target quando errado, vazio cont
   erroRedirect(avaliarPedido(valido({ resource: [`${SITE}/api/mcp`, `${SITE}/api/mcp`] }), CLIENTE, SITE), "invalid_request");
 });
 
-test("state: ate 512 passa; acima disso e invalid_request sem ecoar; ausente vira null", () => {
-  assert.equal(avaliarPedido(valido({ state: "a".repeat(512) }), CLIENTE, SITE).pedido.state, "a".repeat(512));
-  const r = avaliarPedido(valido({ state: "a".repeat(513) }), CLIENTE, SITE);
-  erroRedirect(r, "invalid_request", null);
+/** State de `n` caracteres (BMP), com ou sem caracteres especiais. */
+const stateDe = (n, especiais) => {
+  const base = especiais ? "Ab%+=/ &?#é中-_.~*" : "AbCd0123456789-_";
+  return base.repeat(Math.ceil(n / base.length)).slice(0, n);
+};
+
+test("state: STATE_MAXIMO e 4096 e o state de 600, 2000 e 4096 caracteres e devolvido identico", () => {
+  assert.equal(STATE_MAXIMO, 4096);
+  for (const n of [1, 512, 513, 600, 2000, 4096]) {
+    for (const especiais of [false, true]) {
+      const state = stateDe(n, especiais);
+      const r = avaliarPedido(valido({ state }), CLIENTE, SITE);
+      assert.equal(r.tipo, "ok");
+      assert.equal(r.pedido.state, state);
+      // O erro de outro campo tambem devolve o state inteiro.
+      erroRedirect(avaliarPedido(valido({ state, scope: "mcp:write" }), CLIENTE, SITE), "invalid_scope", state);
+    }
+  }
+});
+
+test("state acima de 4096 e invalid_request sem state, e registra so o comprimento e o client_id", () => {
+  const segredo = "SEGREDO" + "a".repeat(4100);
+  const avisos = [];
+  const original = console.warn;
+  console.warn = (...args) => avisos.push(args);
+  try {
+    erroRedirect(avaliarPedido(valido({ state: stateDe(4097, true) }), CLIENTE, SITE), "invalid_request", null);
+    erroRedirect(avaliarPedido(valido({ state: segredo }), CLIENTE, SITE), "invalid_request", null);
+  } finally {
+    console.warn = original;
+  }
+  assert.equal(avisos.length, 2);
+  assert.deepEqual(avisos[1][1], { comprimento: segredo.length, client_id: CLIENT_ID });
+  assert.equal(JSON.stringify(avisos).includes("SEGREDO"), false);
+});
+
+test("state ausente ou vazio vira null (nao e enviado)", () => {
   assert.equal(avaliarPedido(valido({ state: undefined }), CLIENTE, SITE).pedido.state, null);
   assert.equal(avaliarPedido(valido({ state: "" }), CLIENTE, SITE).pedido.state, null);
 });
