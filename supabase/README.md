@@ -13,6 +13,8 @@ supabase/
     0001_initial_schema.sql      # tabelas, chaves, indices e RLS habilitado
     0002_auth_perfis.sql         # trigger de perfil no signup + is_admin()
     0003_rls_policies.sql        # policies RLS + view publica (HT008)
+    0004_escudo.sql              # escudo do clube (coluna, view publica e bucket)
+    0005_mcp_tokens.sql          # tokens do acesso por IA (MCP), sem policies
 ```
 
 ## Como aplicar
@@ -31,7 +33,9 @@ supabase/
 ### Opcao B - SQL Editor do dashboard
 
 Cole o conteudo de cada arquivo de `migrations/` na ordem:
-`0001_initial_schema.sql`, `0002_auth_perfis.sql`, `0003_rls_policies.sql`.
+`0001_initial_schema.sql`, `0002_auth_perfis.sql`, `0003_rls_policies.sql`,
+`0004_escudo.sql` e `0005_mcp_tokens.sql`. As migracoes sao idempotentes: rodar de
+novo um arquivo ja aplicado e seguro (a 0005 nao altera nenhuma tabela existente).
 
 ## Autenticacao e perfis (migracao 0002)
 
